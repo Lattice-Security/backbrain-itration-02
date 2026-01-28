@@ -673,7 +673,7 @@
 		"@cerebras/cerebras_cloud_sdk": "^1.35.0",
 		"@google/genai": "^1.29.1",
 		"@lancedb/lancedb": "^0.21.2",
-		"@lmstudio/sdk": "^1.1.1",
+		"@lmstudio/sdk": "^1.5.0",
 		"@mistralai/mistralai": "^1.9.18",
 		"@modelcontextprotocol/sdk": "^1.24.0",
 		"@qdrant/js-client-rest": "^1.14.0",
