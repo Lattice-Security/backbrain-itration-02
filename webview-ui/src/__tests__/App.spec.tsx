@@ -82,6 +82,19 @@ vi.mock("@src/components/marketplace/MarketplaceView", () => ({
 	},
 }))
 
+// kilocode_change start: Mock SecurityPanel
+vi.mock("@src/components/security/SecurityPanel", () => ({
+	__esModule: true,
+	default: function SecurityPanel({ onDone }: { onDone: () => void }) {
+		return (
+			<div data-testid="security-panel" onClick={onDone}>
+				Security Panel
+			</div>
+		)
+	},
+}))
+// kilocode_change end
+
 vi.mock("@src/components/cloud/CloudView", () => ({
 	CloudView: function CloudView() {
 		return <div data-testid="cloud-view">Cloud View</div>
@@ -197,12 +210,32 @@ describe("App", () => {
 	}
 
 	it("shows chat view by default", () => {
+		// kilocode_change: Clear localStorage to test default behavior
+		localStorage.removeItem("kilocode.activeTab")
 		render(<AppWithProviders />)
 
+		// kilocode_change: Default is now security, not chat
+		const securityPanel = screen.getByTestId("security-panel")
+		expect(securityPanel).toBeInTheDocument()
+
 		const chatView = screen.getByTestId("chat-view")
-		expect(chatView).toBeInTheDocument()
-		expect(chatView.getAttribute("data-hidden")).toBe("false")
+		expect(chatView.getAttribute("data-hidden")).toBe("true")
 	})
+
+	// kilocode_change start: Test security tab as default when localStorage is set
+	it("shows security panel as default when localStorage has security tab", () => {
+		localStorage.setItem("kilocode.activeTab", "security")
+		render(<AppWithProviders />)
+
+		const securityPanel = screen.getByTestId("security-panel")
+		expect(securityPanel).toBeInTheDocument()
+
+		const chatView = screen.getByTestId("chat-view")
+		expect(chatView.getAttribute("data-hidden")).toBe("true")
+
+		localStorage.removeItem("kilocode.activeTab")
+	})
+	// kilocode_change end
 
 	it("switches to settings view when receiving settingsButtonClicked action", async () => {
 		render(<AppWithProviders />)
@@ -335,4 +368,107 @@ describe("App", () => {
 		expect(chatView.getAttribute("data-hidden")).toBe("false")
 		expect(screen.queryByTestId("marketplace-view")).not.toBeInTheDocument()
 	})
+
+	// kilocode_change start: Test security tab navigation
+	it("switches to security panel when receiving securityButtonClicked action", async () => {
+		render(<AppWithProviders />)
+
+		act(() => {
+			triggerMessage("securityButtonClicked")
+		})
+
+		const securityPanel = await screen.findByTestId("security-panel")
+		expect(securityPanel).toBeInTheDocument()
+
+		const chatView = screen.getByTestId("chat-view")
+		expect(chatView.getAttribute("data-hidden")).toBe("true")
+	})
+
+	it("returns to chat view when clicking done in security panel", async () => {
+		render(<AppWithProviders />)
+
+		act(() => {
+			triggerMessage("securityButtonClicked")
+		})
+
+		const securityPanel = await screen.findByTestId("security-panel")
+
+		act(() => {
+			securityPanel.click()
+		})
+
+		const chatView = screen.getByTestId("chat-view")
+		expect(chatView.getAttribute("data-hidden")).toBe("false")
+		expect(screen.queryByTestId("security-panel")).not.toBeInTheDocument()
+	})
+
+	it("persists active tab to localStorage", async () => {
+		localStorage.removeItem("kilocode.activeTab")
+		render(<AppWithProviders />)
+
+		act(() => {
+			triggerMessage("securityButtonClicked")
+		})
+
+		await screen.findByTestId("security-panel")
+
+		expect(localStorage.getItem("kilocode.activeTab")).toBe("security")
+
+		localStorage.removeItem("kilocode.activeTab")
+	})
+
+	it("renders TabBar when on security or chat tabs", async () => {
+		render(<AppWithProviders />)
+
+		// Should show TabBar on security tab (default)
+		expect(screen.getByText("Security")).toBeInTheDocument()
+		expect(screen.getByText("Agentic Development")).toBeInTheDocument()
+
+		// Switch to chat tab
+		act(() => {
+			triggerMessage("chatButtonClicked")
+		})
+
+		// TabBar should still be visible
+		expect(screen.getByText("Security")).toBeInTheDocument()
+		expect(screen.getByText("Agentic Development")).toBeInTheDocument()
+
+		// Switch to settings tab
+		act(() => {
+			triggerMessage("settingsButtonClicked")
+		})
+
+		// TabBar should not be visible on settings tab
+		expect(screen.queryByText("Security")).not.toBeInTheDocument()
+		expect(screen.queryByText("Agentic Development")).not.toBeInTheDocument()
+	})
+
+	it("switches tabs when clicking TabBar buttons", async () => {
+		render(<AppWithProviders />)
+
+		// Start on security tab
+		expect(screen.getByTestId("security-panel")).toBeInTheDocument()
+
+		// Click Agentic Development tab
+		const agenticTab = screen.getByText("Agentic Development")
+		act(() => {
+			agenticTab.click()
+		})
+
+		// Should switch to chat view
+		const chatView = screen.getByTestId("chat-view")
+		expect(chatView.getAttribute("data-hidden")).toBe("false")
+		expect(screen.queryByTestId("security-panel")).not.toBeInTheDocument()
+
+		// Click Security tab
+		const securityTab = screen.getByText("Security")
+		act(() => {
+			securityTab.click()
+		})
+
+		// Should switch back to security panel
+		expect(screen.getByTestId("security-panel")).toBeInTheDocument()
+		expect(chatView.getAttribute("data-hidden")).toBe("true")
+	})
+	// kilocode_change end
 })

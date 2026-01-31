@@ -281,6 +281,7 @@ export interface ExtensionMessage {
 		| "historyButtonClicked"
 		| "promptsButtonClicked" // kilocode_change
 		| "profileButtonClicked" // kilocode_change
+		| "securityButtonClicked" // kilocode_change
 		| "marketplaceButtonClicked"
 		| "cloudButtonClicked"
 		| "didBecomeVisible"
@@ -949,6 +950,15 @@ export interface WebviewMessage {
 		| "debugSetting"
 		| "refreshSkills"
 		| "reviewScopeSelected" // kilocode_change: Review mode scope selection
+		| "startSecurityScan" // kilocode_change: Start security scan
+		| "securityScanProgress" // kilocode_change: Security scan progress update
+		| "securityScanComplete" // kilocode_change: Security scan completed
+		| "securityScanError" // kilocode_change: Security scan error
+		| "selectSecurityIssues" // kilocode_change: Select security issues
+		| "exportSecurityIssues" // kilocode_change: Export security issues
+		| "navigateToSecurityIssue" // kilocode_change: Navigate to security issue location
+		| "getSecurityIssues" // kilocode_change: Get current security issues
+		| "securityIssuesResponse" // kilocode_change: Response with security issues
 	text?: string
 	suggestionLength?: number // kilocode_change: Length of accepted suggestion for telemetry
 	completionRequestId?: string // kilocode_change
@@ -1071,6 +1081,47 @@ export interface WebviewMessage {
 	// kilocode_change start: Review mode
 	reviewScope?: "uncommitted" | "branch"
 	// kilocode_change end: Review mode
+	// kilocode_change start: Security scanning
+	fullScan?: boolean // For startSecurityScan
+	scanProgress?: {
+		phase: string
+		progress: number
+		message: string
+	} // For securityScanProgress
+	securityIssues?: Array<{
+		id: string
+		severity: "critical" | "high" | "medium" | "low"
+		type: string
+		title: string
+		description: string
+		file: string
+		line: number
+		column?: number
+		cwe?: string
+		fixSuggestion?: string
+	}> // For securityScanComplete, securityIssuesResponse
+	scanResult?: {
+		issues: Array<{
+			id: string
+			severity: "critical" | "high" | "medium" | "low"
+			type: string
+			title: string
+			description: string
+			file: string
+			line: number
+			column?: number
+			cwe?: string
+			fixSuggestion?: string
+		}>
+		duration: number
+		filesScanned: number
+		timestamp: number
+	} // For securityScanComplete
+	issueIds?: string[] // For selectSecurityIssues, exportSecurityIssues
+	exportFormat?: "cursor" | "antigravity" | "windsurf" | "cline" | "roo-code" | "kilocode-cli" // For exportSecurityIssues
+	issueId?: string // For navigateToSecurityIssue
+	error?: string // For securityScanError
+	// kilocode_change end: Security scanning
 }
 
 // kilocode_change: Create discriminated union for type-safe messages

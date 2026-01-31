@@ -73,3 +73,7 @@ qdrant_storage/
 ./plans/
 
 roo-cli-*.tar.gz*
+
+# Additional folders
+todo/
+.ralphy/

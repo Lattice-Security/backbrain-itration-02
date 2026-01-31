@@ -38,3 +38,4 @@ export * from "./kilocode/device-auth.js" // kilocode_change
 export * from "./usage-tracker.js" // kilocode_change
 
 export * from "./providers/index.js"
+export * from "./security.js" // kilocode_change

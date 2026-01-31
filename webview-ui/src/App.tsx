@@ -18,8 +18,10 @@ import WelcomeView from "./components/kilocode/welcome/WelcomeView" // kilocode_
 import ProfileView from "./components/kilocode/profile/ProfileView" // kilocode_change
 import McpView from "./components/mcp/McpView" // kilocode_change
 import AuthView from "./components/kilocode/auth/AuthView" // kilocode_change
+import SecurityPanel from "./components/security/SecurityPanel" // kilocode_change
 import { MarketplaceView } from "./components/marketplace/MarketplaceView"
 import BottomControls from "./components/kilocode/BottomControls" // kilocode_change
+import TabBar, { type AppTab } from "./components/common/TabBar" // kilocode_change
 import { MemoryService } from "./services/MemoryService" // kilocode_change
 import { HumanRelayDialog } from "./components/human-relay/HumanRelayDialog"
 import { CheckpointRestoreDialog } from "./components/chat/CheckpointRestoreDialog"
@@ -33,7 +35,18 @@ import { STANDARD_TOOLTIP_DELAY } from "./components/ui/standard-tooltip"
 import { useKiloIdentity } from "./utils/kilocode/useKiloIdentity"
 import { MemoryWarningBanner } from "./kilocode/MemoryWarningBanner"
 
-type Tab = "settings" | "history" | "mcp" | "modes" | "chat" | "marketplace" | "account" | "cloud" | "profile" | "auth" // kilocode_change: add "profile" and "auth"
+type Tab =
+	| "settings"
+	| "history"
+	| "mcp"
+	| "modes"
+	| "chat"
+	| "marketplace"
+	| "account"
+	| "cloud"
+	| "profile"
+	| "auth"
+	| "security" // kilocode_change: add "profile", "auth", and "security"
 
 interface HumanRelayDialogState {
 	isOpen: boolean
@@ -68,6 +81,7 @@ const tabsByMessageAction: Partial<Record<NonNullable<ExtensionMessage["action"]
 	profileButtonClicked: "profile",
 	marketplaceButtonClicked: "marketplace",
 	promptsButtonClicked: "settings", // kilocode_change: Navigate to settings with modes section
+	securityButtonClicked: "security", // kilocode_change: Navigate to security tab
 	// cloudButtonClicked: "cloud", // kilocode_change: no cloud
 }
 
@@ -100,7 +114,12 @@ const App = () => {
 	const marketplaceStateManager = useMemo(() => new MarketplaceViewStateManager(), [])
 
 	const [showAnnouncement, setShowAnnouncement] = useState(false)
-	const [tab, setTab] = useState<Tab>("chat")
+	// kilocode_change start: Load default tab from localStorage, default to "security"
+	const [tab, setTab] = useState<Tab>(() => {
+		const savedTab = localStorage.getItem("kilocode.activeTab")
+		return (savedTab as Tab) || "security"
+	})
+	// kilocode_change end
 	const [authReturnTo, setAuthReturnTo] = useState<"chat" | "settings">("chat")
 	const [authProfileName, setAuthProfileName] = useState<string | undefined>(undefined)
 	const [settingsEditingProfile, setSettingsEditingProfile] = useState<string | undefined>(undefined)
@@ -259,6 +278,12 @@ const App = () => {
 
 	useEvent("message", onMessage)
 
+	// kilocode_change start: Persist active tab to localStorage
+	useEffect(() => {
+		localStorage.setItem("kilocode.activeTab", tab)
+	}, [tab])
+	// kilocode_change end
+
 	useEffect(() => {
 		if (shouldShowAnnouncement && tab === "chat") {
 			setShowAnnouncement(true)
@@ -325,6 +350,11 @@ const App = () => {
 		<WelcomeView />
 	) : (
 		<>
+			{/* kilocode_change start: Add TabBar for Security/Agentic navigation */}
+			{(tab === "security" || tab === "chat") && (
+				<TabBar activeTab={tab as AppTab} onTabChange={(newTab) => switchTab(newTab)} />
+			)}
+			{/* kilocode_change end */}
 			{/* kilocode_change start */}
 			<MemoryWarningBanner />
 			{tab === "mcp" && <McpView onDone={() => switchTab("chat")} />}
@@ -342,6 +372,8 @@ const App = () => {
 			{/* kilocode_change: add profileview and authview */}
 			{tab === "profile" && <ProfileView onDone={() => switchTab("chat")} />}
 			{tab === "auth" && <AuthView returnTo={authReturnTo} profileName={authProfileName} />}
+			{/* kilocode_change: add security panel */}
+			{tab === "security" && <SecurityPanel onDone={() => switchTab("chat")} />}
 			{tab === "marketplace" && (
 				<MarketplaceView
 					stateManager={marketplaceStateManager}
