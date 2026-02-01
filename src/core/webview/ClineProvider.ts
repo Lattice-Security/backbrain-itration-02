@@ -237,6 +237,7 @@ export class ClineProvider
 
 		// kilocode_change start: Initialize Security Service
 		this.securityService = new SecurityService(this.context)
+		this.securityService.setProvider(this)
 		this.securityService.onProgress((progress) => {
 			this.postMessageToWebview({
 				type: "securityScanProgress",

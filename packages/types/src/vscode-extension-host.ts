@@ -258,6 +258,9 @@ export interface ExtensionMessage {
 		| "taskWithAggregatedCosts"
 		| "skillsData"
 		| "askReviewScope" // kilocode_change: Review mode scope selection
+		| "securityScanProgress" // kilocode_change: Security scan progress updates
+		| "securityClipboardCopySuccess" // kilocode_change: Clipboard copy success notification
+		| "securityClipboardCopyError" // kilocode_change: Clipboard copy error notification
 	text?: string
 	// kilocode_change start
 	completionRequestId?: string // Correlation ID from request
@@ -346,6 +349,19 @@ export interface ExtensionMessage {
 		| { path: string; type: "file" | "folder"; label?: string }[]
 		| { name: string; description?: string; argumentHint?: string; source: "global" | "project" | "built-in" }[]
 	error?: string
+	format?: string // kilocode_change: Export format for security clipboard operations
+	detectedIde?: {
+		// kilocode_change: Detected IDE info for security clipboard operations
+		name: string
+		detected: boolean
+		path?: string
+	}
+	scanProgress?: {
+		// kilocode_change: Security scan progress
+		phase: string
+		progress: number
+		message: string
+	}
 	mcpMarketplaceCatalog?: McpMarketplaceCatalog // kilocode_change
 	mcpDownloadDetails?: McpDownloadResponse // kilocode_change
 	notificationOptions?: {
@@ -848,6 +864,9 @@ export interface WebviewMessage {
 		| "condenseTaskContextRequest"
 		| "requestIndexingStatus"
 		| "startIndexing"
+		| "copySecurityIssuesToClipboard" // kilocode_change: Copy security issues to clipboard with format
+		| "securityClipboardCopySuccess" // kilocode_change: Clipboard copy success notification
+		| "securityClipboardCopyError" // kilocode_change: Clipboard copy error notification
 		| "cancelIndexing" // kilocode_change
 		| "clearIndexData"
 		| "indexingStatusUpdate"
@@ -1231,6 +1250,38 @@ export interface IndexClearedPayload {
 	error?: string
 }
 
+// kilocode_change start: Security clipboard payloads
+export interface CopySecurityIssuesToClipboardPayload {
+	format: "cursor" | "antigravity" | "windsurf" | "cline" | "roo-code" | "kilocode-cli" | "plain"
+	issues: Array<{
+		id: string
+		severity: "critical" | "high" | "medium" | "low"
+		type: string
+		title: string
+		description: string
+		file: string
+		line: number
+		column?: number
+		cwe?: string
+		fixSuggestion?: string
+	}>
+}
+
+export interface SecurityClipboardCopySuccessPayload {
+	format: string
+	detectedIde?: {
+		name: string
+		detected: boolean
+		path?: string
+	}
+}
+
+export interface SecurityClipboardCopyErrorPayload {
+	error: string
+	format: string
+}
+// kilocode_change end
+
 export const installMarketplaceItemWithParametersPayloadSchema = z.object({
 	item: marketplaceItemSchema,
 	parameters: z.record(z.string(), z.any()),
@@ -1248,6 +1299,9 @@ export type WebViewMessagePayload =
 	| TasksByIdRequestPayload
 	| TaskHistoryRequestPayload
 	| RequestCheckpointRestoreApprovalPayload
+	| CopySecurityIssuesToClipboardPayload
+	| SecurityClipboardCopySuccessPayload
+	| SecurityClipboardCopyErrorPayload
 	// kilocode_change end
 	| CheckpointDiffPayload
 	| CheckpointRestorePayload

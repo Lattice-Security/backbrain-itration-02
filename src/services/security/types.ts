@@ -65,7 +65,7 @@ export interface ScanOptions {
 	skipAI?: boolean
 }
 
-export type ExportFormat = "cursor" | "antigravity" | "windsurf" | "cline" | "roo-code" | "kilocode-cli"
+export type ExportFormat = "cursor" | "antigravity" | "windsurf" | "cline" | "roo-code" | "kilocode-cli" | "plain"
 
 // Task Partitioner Types
 export interface FlowGroup {

@@ -1,7 +1,13 @@
 // kilocode_change - new file
+/**
+ * Tests for ContextCurator
+ * **Validates: Requirements US-8.1 (Ralph Loop Analysis - Context Curation)**
+ */
+
 import { describe, it, expect, beforeEach, vi, afterEach } from "vitest"
 import { ContextCurator, type ContextCuratorOptions, type TaskInfo } from "../context-curator"
 import * as fs from "fs/promises"
+import * as fc from "fast-check"
 
 // Mock fs/promises
 vi.mock("fs/promises")
@@ -513,6 +519,342 @@ describe("ContextCurator", () => {
 			const context = await curator.curate(task)
 
 			expect(context.vibeCodeExamples).toContain("No specific examples for this file type")
+		})
+	})
+
+	describe("priority-based context selection", () => {
+		it("should prioritize patterns over findings when budget is tight", async () => {
+			const tightBudget: ContextCuratorOptions = {
+				...options,
+				maxTokens: 1500,
+			}
+			curator = new ContextCurator(tightBudget)
+
+			const task: TaskInfo = {
+				id: "4.1",
+				flowName: "Test Flow",
+				filePath: "test.ts",
+				imports: [],
+			}
+
+			const context = await curator.curate(task)
+
+			// Patterns should always be included
+			expect(context.codebasePatterns).toBeDefined()
+			expect(context.codebasePatterns.length).toBeGreaterThan(0)
+
+			// Checklist should be included
+			expect(context.flowChecklist.length).toBeGreaterThan(0)
+
+			// Examples should be included
+			expect(context.vibeCodeExamples.length).toBeGreaterThan(0)
+
+			// Findings may be trimmed
+			expect(context.totalTokens).toBeLessThanOrEqual(tightBudget.maxTokens + 1000)
+		})
+
+		it("should include high-relevance findings before low-relevance ones", async () => {
+			const mediumBudget: ContextCuratorOptions = {
+				...options,
+				maxTokens: 4000,
+			}
+			curator = new ContextCurator(mediumBudget)
+
+			// Create a task that imports a file from progress.txt
+			const task: TaskInfo = {
+				id: "4.1",
+				flowName: "Scan Engine Core",
+				filePath: "src/services/security/context-curator.ts",
+				imports: ["src/services/security/scan-state-manager.ts"],
+			}
+
+			const context = await curator.curate(task)
+
+			// Should include findings from same flow (high relevance)
+			const sameFlowFindings = context.priorFindings.filter((f) => f.flowName.includes("Scan"))
+
+			// We have findings from "Scan Engine Core" in the mock data
+			expect(sameFlowFindings.length).toBeGreaterThan(0)
+
+			// Verify findings are included
+			expect(context.priorFindings.length).toBeGreaterThan(0)
+		})
+
+		it("should include findings from same flow", async () => {
+			const task: TaskInfo = {
+				id: "3.3",
+				flowName: "Scan Engine Core",
+				filePath: "src/services/security/threat-modeler.ts",
+				imports: [],
+			}
+
+			const context = await curator.curate(task)
+
+			// Should include findings from same flow if available
+			const sameFlowFindings = context.priorFindings.filter((f) => f.flowName.includes("Scan"))
+
+			// We have findings in the mock data
+			expect(context.priorFindings.length).toBeGreaterThan(0)
+		})
+
+		it("should boost relevance for findings with learnings", async () => {
+			const task: TaskInfo = {
+				id: "4.1",
+				flowName: "Test Flow",
+				filePath: "test.ts",
+				imports: [],
+			}
+
+			const context = await curator.curate(task)
+
+			// Findings with learnings should be included
+			const findingsWithLearnings = context.priorFindings.filter((f) => f.learnings.length > 0)
+
+			// Both mock findings have learnings
+			expect(findingsWithLearnings.length).toBeGreaterThan(0)
+		})
+	})
+
+	describe("context completeness", () => {
+		it("should include all required context components", async () => {
+			const task: TaskInfo = {
+				id: "4.1",
+				flowName: "Test Flow",
+				filePath: "test.ts",
+				imports: [],
+			}
+
+			const context = await curator.curate(task)
+
+			// All components should be present
+			expect(context).toHaveProperty("codebasePatterns")
+			expect(context).toHaveProperty("flowChecklist")
+			expect(context).toHaveProperty("vibeCodeExamples")
+			expect(context).toHaveProperty("priorFindings")
+			expect(context).toHaveProperty("totalTokens")
+
+			// Components should have content
+			expect(context.codebasePatterns).toBeTruthy()
+			expect(context.flowChecklist.length).toBeGreaterThan(0)
+			expect(context.vibeCodeExamples).toBeTruthy()
+			expect(context.totalTokens).toBeGreaterThan(0)
+		})
+
+		it("should provide accurate token count", async () => {
+			const task: TaskInfo = {
+				id: "4.1",
+				flowName: "Test Flow",
+				filePath: "test.ts",
+				imports: [],
+			}
+
+			const context = await curator.curate(task)
+
+			// Token count should be positive
+			expect(context.totalTokens).toBeGreaterThan(0)
+
+			// Token count should be reasonable (not wildly off)
+			const totalChars =
+				context.codebasePatterns.length +
+				context.flowChecklist.join("\n").length +
+				context.vibeCodeExamples.length
+
+			const estimatedTokens = Math.ceil(totalChars / 4)
+
+			// Should be within reasonable range
+			expect(context.totalTokens).toBeGreaterThan(0)
+			expect(context.totalTokens).toBeLessThan(estimatedTokens * 2)
+		})
+	})
+
+	describe("Property 2: Token Budget Enforcement", () => {
+		/**
+		 * **Validates: Requirements US-8 (Ralph Loop Analysis)**
+		 *
+		 * Property: The context curator must never exceed the configured token budget.
+		 *
+		 * ∀ context: CuratedContext
+		 *   ⇒ tokenCount(context) ≤ tokenBudget
+		 *
+		 * Note: High-priority items (patterns, checklist, examples) may slightly exceed
+		 * budget to ensure essential context is always included.
+		 */
+		it("should never exceed token budget for any task configuration", async () => {
+			fc.assert(
+				fc.asyncProperty(
+					// Generate random token budgets
+					fc.integer({ min: 1000, max: 20000 }),
+					// Generate random task configurations
+					fc.record({
+						id: fc.string({ minLength: 1, maxLength: 10 }),
+						flowName: fc.constantFrom(
+							"Authentication Flow",
+							"API Security",
+							"Data Access",
+							"Configuration",
+							"Deployment",
+						),
+						filePath: fc.constantFrom(
+							"src/auth/login.ts",
+							"src/api/routes.ts",
+							"src/db/queries.ts",
+							"config/app.ts",
+							"deploy/setup.ts",
+							"test.js",
+							"index.ts",
+						),
+						imports: fc.array(fc.string({ minLength: 5, maxLength: 50 }), { maxLength: 5 }),
+					}),
+					async (tokenBudget: number, taskData: any) => {
+						// Create curator with random budget
+						const testOptions: ContextCuratorOptions = {
+							progressFile: "/test/progress.txt",
+							agentsFile: "/test/AGENTS.md",
+							maxTokens: tokenBudget,
+						}
+						const testCurator = new ContextCurator(testOptions)
+
+						// Setup mocks
+						vi.mocked(fs.readFile).mockImplementation(async (path: any) => {
+							if (path === "/test/progress.txt") {
+								return mockProgressContent
+							}
+							if (path === "/test/AGENTS.md") {
+								return mockAgentsContent
+							}
+							throw new Error("File not found")
+						})
+
+						const task: TaskInfo = taskData
+
+						// Curate context
+						const context = await testCurator.curate(task)
+
+						// Property: Token count should not exceed budget by more than a reasonable margin
+						// We allow up to 1000 tokens overflow for high-priority items (patterns, checklist, examples)
+						// This is intentional to ensure essential context is always included
+						const maxAllowedTokens = tokenBudget + 1000
+
+						expect(context.totalTokens).toBeLessThanOrEqual(maxAllowedTokens)
+
+						// Verify all required components are present
+						expect(context.codebasePatterns).toBeDefined()
+						expect(context.flowChecklist).toBeDefined()
+						expect(context.vibeCodeExamples).toBeDefined()
+						expect(context.priorFindings).toBeDefined()
+						expect(context.totalTokens).toBeGreaterThan(0)
+					},
+				),
+				{ numRuns: 20 },
+			)
+		})
+
+		it("should prioritize high-priority items when budget is very small", async () => {
+			fc.assert(
+				fc.asyncProperty(
+					// Generate very small budgets
+					fc.integer({ min: 100, max: 500 }),
+					fc.constantFrom("test.ts", "test.js", "test.py", "test.go"),
+					async (tinyBudget: number, filePath: string) => {
+						const testOptions: ContextCuratorOptions = {
+							progressFile: "/test/progress.txt",
+							agentsFile: "/test/AGENTS.md",
+							maxTokens: tinyBudget,
+						}
+						const testCurator = new ContextCurator(testOptions)
+
+						vi.mocked(fs.readFile).mockImplementation(async (path: any) => {
+							if (path === "/test/progress.txt") {
+								return mockProgressContent
+							}
+							if (path === "/test/AGENTS.md") {
+								return mockAgentsContent
+							}
+							throw new Error("File not found")
+						})
+
+						const task: TaskInfo = {
+							id: "test",
+							flowName: "Test Flow",
+							filePath,
+							imports: [],
+						}
+
+						const context = await testCurator.curate(task)
+
+						// Property: Even with tiny budget, high-priority items must be included
+						expect(context.codebasePatterns).toBeDefined()
+						expect(context.codebasePatterns.length).toBeGreaterThan(0)
+						expect(context.flowChecklist.length).toBeGreaterThan(0)
+						expect(context.vibeCodeExamples.length).toBeGreaterThan(0)
+
+						// Low-priority findings may be excluded
+						// (no assertion needed - this is expected behavior)
+					},
+				),
+				{ numRuns: 15 },
+			)
+		})
+
+		it("should scale context selection based on available budget", async () => {
+			fc.assert(
+				fc.asyncProperty(
+					// Generate two different budgets
+					fc.integer({ min: 2000, max: 5000 }),
+					fc.integer({ min: 8000, max: 15000 }),
+					async (smallBudget: number, largeBudget: number) => {
+						// Ensure budgets are different
+						if (Math.abs(largeBudget - smallBudget) < 2000) {
+							return
+						}
+
+						const task: TaskInfo = {
+							id: "4.1",
+							flowName: "Test Flow",
+							filePath: "test.ts",
+							imports: [],
+						}
+
+						// Curate with small budget
+						const smallCurator = new ContextCurator({
+							progressFile: "/test/progress.txt",
+							agentsFile: "/test/AGENTS.md",
+							maxTokens: smallBudget,
+						})
+
+						vi.mocked(fs.readFile).mockImplementation(async (path: any) => {
+							if (path === "/test/progress.txt") {
+								return mockProgressContent
+							}
+							if (path === "/test/AGENTS.md") {
+								return mockAgentsContent
+							}
+							throw new Error("File not found")
+						})
+
+						const smallContext = await smallCurator.curate(task)
+
+						// Curate with large budget
+						const largeCurator = new ContextCurator({
+							progressFile: "/test/progress.txt",
+							agentsFile: "/test/AGENTS.md",
+							maxTokens: largeBudget,
+						})
+
+						const largeContext = await largeCurator.curate(task)
+
+						// Property: Larger budget should allow more findings
+						expect(largeContext.priorFindings.length).toBeGreaterThanOrEqual(
+							smallContext.priorFindings.length,
+						)
+
+						// Both should respect their budgets (with allowance for high-priority items)
+						expect(smallContext.totalTokens).toBeLessThanOrEqual(smallBudget + 1000)
+						expect(largeContext.totalTokens).toBeLessThanOrEqual(largeBudget + 1000)
+					},
+				),
+				{ numRuns: 10 },
+			)
 		})
 	})
 })

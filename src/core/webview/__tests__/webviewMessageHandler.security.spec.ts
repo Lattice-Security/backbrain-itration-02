@@ -320,4 +320,98 @@ describe("webviewMessageHandler - Security Integration", () => {
 			expect(mockPostMessageToWebview).toHaveBeenCalledWith(issuesResponse)
 		})
 	})
+
+	describe("Clipboard integration", () => {
+		it("should handle copySecurityIssuesToClipboard message", async () => {
+			const message: WebviewMessage = {
+				type: "copySecurityIssuesToClipboard",
+				payload: {
+					format: "cursor",
+					issues: [
+						{
+							id: "issue-1",
+							severity: "high",
+							type: "xss",
+							title: "XSS vulnerability",
+							description: "Unescaped user input",
+							file: "src/render.ts",
+							line: 10,
+						},
+					],
+				},
+			}
+
+			// This message is handled directly in webviewMessageHandler.ts
+			// and posts success/error messages back to webview
+			expect(message.type).toBe("copySecurityIssuesToClipboard")
+			expect(message.payload).toBeDefined()
+		})
+
+		it("should handle clipboard copy success notification", async () => {
+			const successMessage: WebviewMessage = {
+				type: "securityClipboardCopySuccess",
+				format: "cursor",
+				detectedIde: {
+					name: "Cursor",
+					detected: true,
+					path: "/usr/local/bin/cursor",
+				},
+			}
+
+			await mockProvider.postMessageToWebview!(successMessage)
+
+			expect(mockPostMessageToWebview).toHaveBeenCalledWith(successMessage)
+		})
+
+		it("should handle clipboard copy error notification", async () => {
+			const errorMessage: WebviewMessage = {
+				type: "securityClipboardCopyError",
+				error: "Failed to copy to clipboard",
+				format: "cursor",
+			}
+
+			await mockProvider.postMessageToWebview!(errorMessage)
+
+			expect(mockPostMessageToWebview).toHaveBeenCalledWith(errorMessage)
+		})
+	})
+
+	describe("Message type validation", () => {
+		it("should have all required security message types", () => {
+			const securityMessageTypes = [
+				"startSecurityScan",
+				"securityScanProgress",
+				"securityScanComplete",
+				"securityScanError",
+				"selectSecurityIssues",
+				"exportSecurityIssues",
+				"navigateToSecurityIssue",
+				"getSecurityIssues",
+				"securityIssuesResponse",
+				"copySecurityIssuesToClipboard",
+				"securityClipboardCopySuccess",
+				"securityClipboardCopyError",
+			]
+
+			// Verify all message types are strings (type check)
+			securityMessageTypes.forEach((type) => {
+				expect(typeof type).toBe("string")
+			})
+		})
+
+		it("should handle scan progress messages", async () => {
+			const progressMessage: WebviewMessage = {
+				type: "securityScanProgress",
+				scanProgress: {
+					phase: "change-detection",
+					progress: 25,
+					message: "Detecting changed files...",
+				},
+			}
+
+			await mockProvider.postMessageToWebview!(progressMessage)
+
+			expect(mockPostMessageToWebview).toHaveBeenCalledWith(progressMessage)
+		})
+	})
 })

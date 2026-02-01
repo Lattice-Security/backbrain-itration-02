@@ -1,8 +1,11 @@
 // kilocode_change - new file
-import React, { useState, useCallback } from "react"
+import React, { useState, useCallback, useEffect, useRef } from "react"
 import IssueList, { type SecurityIssue } from "./IssueList"
 import SecurityChat from "./SecurityChat"
-import { Play, Download } from "lucide-react"
+import { Play, Copy, ChevronDown } from "lucide-react"
+import { vscode } from "@/utils/vscode"
+
+type ExportFormat = "cursor" | "antigravity" | "windsurf" | "cline" | "roo-code" | "kilocode-cli" | "plain"
 
 interface SecurityPanelProps {
 	onDone: () => void
@@ -23,6 +26,62 @@ const SecurityPanel: React.FC<SecurityPanelProps> = () => {
 	const [issues, setIssues] = useState<SecurityIssue[]>([])
 	const [selectedIssueIds, setSelectedIssueIds] = useState<Set<string>>(new Set())
 	const [isScanning, setIsScanning] = useState(false)
+	const [showFormatMenu, setShowFormatMenu] = useState(false)
+	const [notification, setNotification] = useState<{
+		type: "success" | "error"
+		message: string
+	} | null>(null)
+
+	// Ref for dropdown menu
+	const formatMenuRef = useRef<HTMLDivElement>(null)
+
+	// Listen for messages from extension
+	useEffect(() => {
+		const handleMessage = (event: MessageEvent) => {
+			const message = event.data
+
+			switch (message.type) {
+				case "securityClipboardCopySuccess": {
+					const formatName = message.format.charAt(0).toUpperCase() + message.format.slice(1)
+					let msg = `Copied to clipboard in ${formatName} format`
+					if (message.detectedIde?.detected) {
+						msg += ` (detected ${message.detectedIde.name})`
+					}
+					setNotification({ type: "success", message: msg })
+					setTimeout(() => setNotification(null), 5000)
+					break
+				}
+				case "securityClipboardCopyError": {
+					setNotification({
+						type: "error",
+						message: `Failed to copy: ${message.error}`,
+					})
+					setTimeout(() => setNotification(null), 5000)
+					break
+				}
+			}
+		}
+
+		window.addEventListener("message", handleMessage)
+		return () => window.removeEventListener("message", handleMessage)
+	}, [])
+
+	// Close dropdown when clicking outside
+	useEffect(() => {
+		const handleClickOutside = (event: MouseEvent) => {
+			if (formatMenuRef.current && !formatMenuRef.current.contains(event.target as Node)) {
+				setShowFormatMenu(false)
+			}
+		}
+
+		if (showFormatMenu) {
+			document.addEventListener("mousedown", handleClickOutside)
+		}
+
+		return () => {
+			document.removeEventListener("mousedown", handleClickOutside)
+		}
+	}, [showFormatMenu])
 
 	// Get selected issues
 	const selectedIssues = issues.filter((issue) => selectedIssueIds.has(issue.id))
@@ -78,11 +137,28 @@ const SecurityPanel: React.FC<SecurityPanelProps> = () => {
 		}, 2000)
 	}, [])
 
-	// Handle export
-	const handleExport = useCallback(() => {
-		console.log("Export clicked")
-		// TODO: Implement export functionality
-	}, [])
+	// Handle copy to clipboard with format
+	const handleCopyToClipboard = useCallback(
+		(format: ExportFormat) => {
+			const issuesToExport = selectedIssueIds.size > 0 ? selectedIssues : issues
+
+			if (issuesToExport.length === 0) {
+				return
+			}
+
+			// Send message to extension to copy to clipboard
+			vscode.postMessage({
+				type: "copySecurityIssuesToClipboard",
+				payload: {
+					format,
+					issues: issuesToExport,
+				},
+			})
+
+			setShowFormatMenu(false)
+		},
+		[selectedIssues, issues, selectedIssueIds.size],
+	)
 
 	// Handle issue selection
 	const handleIssueSelect = useCallback((issueIds: string[]) => {
@@ -120,6 +196,16 @@ const SecurityPanel: React.FC<SecurityPanelProps> = () => {
 
 	return (
 		<div className="flex flex-col h-full bg-vscode-editor-background">
+			{/* Notification banner */}
+			{notification && (
+				<div
+					className={`flex-shrink-0 px-4 py-2 text-sm ${
+						notification.type === "success" ? "bg-green-600 text-white" : "bg-red-600 text-white"
+					}`}>
+					{notification.message}
+				</div>
+			)}
+
 			{/* Header with scan controls */}
 			<div className="flex-shrink-0 flex items-center justify-between p-4 border-b border-vscode-panel-border bg-vscode-sideBar-background">
 				<div className="flex items-center gap-3">
@@ -139,12 +225,49 @@ const SecurityPanel: React.FC<SecurityPanelProps> = () => {
 						{isScanning ? "Scanning..." : "Start Scan"}
 					</button>
 					{issues.length > 0 && (
-						<button
-							className="flex items-center gap-2 px-3 py-1.5 text-sm font-medium text-vscode-button-foreground bg-vscode-button-secondaryBackground hover:bg-vscode-button-secondaryHoverBackground rounded"
-							onClick={handleExport}>
-							<Download size={14} />
-							Export
-						</button>
+						<div className="relative" ref={formatMenuRef}>
+							<button
+								className="flex items-center gap-2 px-3 py-1.5 text-sm font-medium text-vscode-button-foreground bg-vscode-button-secondaryBackground hover:bg-vscode-button-secondaryHoverBackground rounded"
+								onClick={() => setShowFormatMenu(!showFormatMenu)}>
+								<Copy size={14} />
+								Copy {selectedIssueIds.size > 0 ? `(${selectedIssueIds.size})` : "All"}
+								<ChevronDown size={14} />
+							</button>
+
+							{/* Format selection dropdown */}
+							{showFormatMenu && (
+								<div className="absolute right-0 mt-1 w-48 bg-vscode-dropdown-background border border-vscode-dropdown-border rounded shadow-lg z-10">
+									<div className="py-1">
+										<button
+											className="w-full text-left px-3 py-2 text-sm text-vscode-dropdown-foreground hover:bg-vscode-list-hoverBackground"
+											onClick={() => handleCopyToClipboard("cursor")}>
+											Copy for Cursor
+										</button>
+										<button
+											className="w-full text-left px-3 py-2 text-sm text-vscode-dropdown-foreground hover:bg-vscode-list-hoverBackground"
+											onClick={() => handleCopyToClipboard("windsurf")}>
+											Copy for Windsurf
+										</button>
+										<button
+											className="w-full text-left px-3 py-2 text-sm text-vscode-dropdown-foreground hover:bg-vscode-list-hoverBackground"
+											onClick={() => handleCopyToClipboard("cline")}>
+											Copy for Cline
+										</button>
+										<button
+											className="w-full text-left px-3 py-2 text-sm text-vscode-dropdown-foreground hover:bg-vscode-list-hoverBackground"
+											onClick={() => handleCopyToClipboard("roo-code")}>
+											Copy for Roo Code
+										</button>
+										<div className="border-t border-vscode-dropdown-border my-1"></div>
+										<button
+											className="w-full text-left px-3 py-2 text-sm text-vscode-dropdown-foreground hover:bg-vscode-list-hoverBackground"
+											onClick={() => handleCopyToClipboard("plain")}>
+											Copy as Plain Text
+										</button>
+									</div>
+								</div>
+							)}
+						</div>
 					)}
 				</div>
 			</div>

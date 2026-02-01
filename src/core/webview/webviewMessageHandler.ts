@@ -28,6 +28,7 @@ import {
 	type ModelRecord,
 	type WebviewMessage,
 	type EditQueuedMessagePayload,
+	type CopySecurityIssuesToClipboardPayload, // kilocode_change
 	TelemetryEventName,
 	// kilocode_change start
 	ghostServiceSettingsSchema,
@@ -3674,6 +3675,56 @@ export const webviewMessageHandler = async (
 			}
 			break
 		}
+		// kilocode_change start: Security clipboard handler
+		case "copySecurityIssuesToClipboard": {
+			try {
+				const payload = message.payload as CopySecurityIssuesToClipboardPayload
+				const { format, issues } = payload
+
+				// Import IdeExportService
+				const { IdeExportService } = await import("../../services/security/ide-export")
+				const exportService = new IdeExportService(provider.context)
+
+				// Format issues based on count
+				let exportFormats
+				if (issues.length === 1) {
+					exportFormats = exportService.formatFixRequest(issues[0])
+				} else {
+					exportFormats = exportService.formatBatchFix(issues)
+				}
+
+				// Copy to clipboard with auto-detection
+				const result = await exportService.copyToClipboard(exportFormats, {
+					autoDetect: true,
+					preferredFormat: format,
+				})
+
+				if (result.success) {
+					provider.postMessageToWebview({
+						type: "securityClipboardCopySuccess",
+						format: result.format,
+						detectedIde: result.detectedIde,
+					})
+				} else {
+					provider.postMessageToWebview({
+						type: "securityClipboardCopyError",
+						error: result.error || "Unknown error",
+						format: result.format,
+					})
+				}
+			} catch (error) {
+				provider.log(
+					`Error copying security issues to clipboard: ${error instanceof Error ? error.message : String(error)}`,
+				)
+				provider.postMessageToWebview({
+					type: "securityClipboardCopyError",
+					error: error instanceof Error ? error.message : "Unknown error",
+					format: (message as any).format || "plain",
+				})
+			}
+			break
+		}
+		// kilocode_change end
 		// kilocode_change start - add clearUsageData
 		case "clearUsageData": {
 			try {

@@ -1,4 +1,8 @@
 // kilocode_change - new file
+import * as vscode from "vscode"
+import * as fs from "fs"
+import * as os from "os"
+import * as path from "path"
 import type { SecurityIssue, ExportFormat } from "./types"
 
 /**
@@ -20,9 +24,260 @@ export interface ExportOptions {
 }
 
 /**
+ * Detected IDE information
+ */
+export interface DetectedIde {
+	name: string
+	detected: boolean
+	path?: string
+}
+
+/**
+ * Copy result with notification details
+ */
+export interface CopyResult {
+	success: boolean
+	format: ExportFormat
+	detectedIde?: DetectedIde
+	error?: string
+}
+
+/**
  * Service for exporting security issues to external IDEs and tools
  */
 export class IdeExportService {
+	private context: vscode.ExtensionContext
+	private preferredFormatKey = "kilocode.security.preferredExportFormat"
+
+	constructor(context: vscode.ExtensionContext) {
+		this.context = context
+	}
+
+	/**
+	 * Copy content to clipboard with IDE auto-detection
+	 */
+	async copyToClipboard(
+		content: IdeExportFormats,
+		options: { autoDetect?: boolean; preferredFormat?: ExportFormat } = {},
+	): Promise<CopyResult> {
+		try {
+			// Auto-detect IDE if requested
+			let format: ExportFormat = options.preferredFormat || this.getPreferredFormat()
+			let detectedIde: DetectedIde | undefined
+
+			if (options.autoDetect !== false) {
+				detectedIde = this.detectExternalIde()
+				if (detectedIde.detected) {
+					// Override format based on detected IDE
+					format = this.getFormatForIde(detectedIde.name)
+				}
+			}
+
+			// Get content for the selected format
+			const textToCopy = this.getExportContent(content, format)
+
+			// Sanitize sensitive information
+			const sanitizedText = this.sanitizeSensitiveInfo(textToCopy)
+
+			// Copy to clipboard
+			await vscode.env.clipboard.writeText(sanitizedText)
+
+			// Show notification with action buttons
+			await this.showCopyNotification(format, detectedIde)
+
+			return {
+				success: true,
+				format,
+				detectedIde,
+			}
+		} catch (error) {
+			return {
+				success: false,
+				format: options.preferredFormat || "plain",
+				error: error instanceof Error ? error.message : "Unknown error",
+			}
+		}
+	}
+
+	/**
+	 * Detect external IDEs from environment and filesystem
+	 */
+	detectExternalIde(): DetectedIde {
+		// Check for Cursor
+		const cursorPath = process.env.CURSOR_PATH
+		if (cursorPath && fs.existsSync(cursorPath)) {
+			return { name: "Cursor", detected: true, path: cursorPath }
+		}
+
+		// Check for Windsurf
+		const windsurfPath = process.env.WINDSURF_PATH
+		if (windsurfPath && fs.existsSync(windsurfPath)) {
+			return { name: "Windsurf", detected: true, path: windsurfPath }
+		}
+
+		// Check for Cline config
+		const clineConfigPath = path.join(os.homedir(), ".cline")
+		if (fs.existsSync(clineConfigPath)) {
+			return { name: "Cline", detected: true, path: clineConfigPath }
+		}
+
+		// Check for common IDE paths on different platforms
+		if (process.platform === "darwin") {
+			// macOS
+			if (fs.existsSync("/Applications/Cursor.app")) {
+				return { name: "Cursor", detected: true, path: "/Applications/Cursor.app" }
+			}
+			if (fs.existsSync("/Applications/Windsurf.app")) {
+				return { name: "Windsurf", detected: true, path: "/Applications/Windsurf.app" }
+			}
+		} else if (process.platform === "win32") {
+			// Windows
+			const localAppData = process.env.LOCALAPPDATA || ""
+			const cursorWinPath = path.join(localAppData, "Programs", "Cursor")
+			if (fs.existsSync(cursorWinPath)) {
+				return { name: "Cursor", detected: true, path: cursorWinPath }
+			}
+		}
+
+		return { name: "Unknown", detected: false }
+	}
+
+	/**
+	 * Get the appropriate format for a detected IDE
+	 */
+	private getFormatForIde(ideName: string): ExportFormat {
+		const lowerName = ideName.toLowerCase()
+		if (lowerName.includes("cursor")) return "cursor"
+		if (lowerName.includes("windsurf")) return "windsurf"
+		if (lowerName.includes("cline")) return "cline"
+		if (lowerName.includes("roo")) return "roo-code"
+		return "plain"
+	}
+
+	/**
+	 * Get user's preferred export format from workspace state
+	 */
+	getPreferredFormat(): ExportFormat {
+		return this.context.workspaceState.get<ExportFormat>(this.preferredFormatKey, "plain")
+	}
+
+	/**
+	 * Set user's preferred export format in workspace state
+	 */
+	async setPreferredFormat(format: ExportFormat): Promise<void> {
+		await this.context.workspaceState.update(this.preferredFormatKey, format)
+	}
+
+	/**
+	 * Sanitize sensitive information before copying
+	 */
+	private sanitizeSensitiveInfo(text: string): string {
+		// Remove potential API keys, tokens, passwords
+		let sanitized = text
+
+		// Pattern for common secret formats - more specific patterns
+		const secretPatterns = [
+			// API keys with common prefixes
+			/(api[_-]?key[_-]?[:=]\s*)['"]?([a-zA-Z0-9_\-]{20,})['"]?/gi,
+			// Tokens
+			/(token[_-]?[:=]\s*)['"]?([a-zA-Z0-9_\-]{20,})['"]?/gi,
+			// Passwords
+			/(password[_-]?[:=]\s*)['"]?([^\s'"]{8,})['"]?/gi,
+			// Secrets
+			/(secret[_-]?[:=]\s*)['"]?([a-zA-Z0-9_\-]{20,})['"]?/gi,
+			// Keys in quotes (like "sk-...")
+			/(['"])([a-z]{2}-[a-zA-Z0-9_\-]{20,})\1/g,
+		]
+
+		secretPatterns.forEach((pattern) => {
+			sanitized = sanitized.replace(pattern, (match, prefix, value) => {
+				// If we have a prefix (group 1), replace the value part
+				if (prefix) {
+					return `${prefix}"[REDACTED]"`
+				}
+				// Otherwise replace the whole match
+				return '"[REDACTED]"'
+			})
+		})
+
+		return sanitized
+	}
+
+	/**
+	 * Show notification after successful copy with action buttons
+	 */
+	private async showCopyNotification(format: ExportFormat, detectedIde?: DetectedIde): Promise<void> {
+		const formatName = format.charAt(0).toUpperCase() + format.slice(1)
+		let message = `Copied to clipboard in ${formatName} format`
+
+		if (detectedIde?.detected) {
+			message += ` (detected ${detectedIde.name})`
+		}
+
+		const actions: string[] = []
+
+		// Add "Open in IDE" action if IDE was detected
+		if (detectedIde?.detected && detectedIde.path) {
+			actions.push("Open in IDE")
+		}
+
+		// Add "Preview" action
+		actions.push("Preview")
+
+		const selection = await vscode.window.showInformationMessage(message, ...actions)
+
+		if (selection === "Open in IDE" && detectedIde?.path) {
+			// Try to open the detected IDE
+			await this.openInExternalIde(detectedIde)
+		} else if (selection === "Preview") {
+			// Show preview of copied content
+			await this.showPreview()
+		}
+	}
+
+	/**
+	 * Open external IDE with the workspace
+	 */
+	private async openInExternalIde(ide: DetectedIde): Promise<void> {
+		try {
+			const workspaceFolder = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath
+			if (!workspaceFolder) {
+				vscode.window.showWarningMessage("No workspace folder open")
+				return
+			}
+
+			// Try to open the IDE with the workspace path
+			const terminal = vscode.window.createTerminal({ name: `Open ${ide.name}`, hideFromUser: true })
+
+			if (process.platform === "darwin" && ide.path?.endsWith(".app")) {
+				terminal.sendText(`open -a "${ide.path}" "${workspaceFolder}"`)
+			} else if (process.platform === "win32") {
+				terminal.sendText(`start "" "${ide.path}" "${workspaceFolder}"`)
+			} else {
+				terminal.sendText(`"${ide.path}" "${workspaceFolder}"`)
+			}
+
+			terminal.dispose()
+		} catch (error) {
+			vscode.window.showErrorMessage(`Failed to open ${ide.name}: ${error}`)
+		}
+	}
+
+	/**
+	 * Show preview of clipboard content
+	 */
+	private async showPreview(): Promise<void> {
+		try {
+			const clipboardContent = await vscode.env.clipboard.readText()
+			const doc = await vscode.workspace.openTextDocument({
+				content: clipboardContent,
+				language: clipboardContent.startsWith("{") ? "json" : "markdown",
+			})
+			await vscode.window.showTextDocument(doc, { preview: true })
+		} catch (error) {
+			vscode.window.showErrorMessage(`Failed to show preview: ${error}`)
+		}
+	}
 	/**
 	 * Format a single issue for explanation request
 	 */

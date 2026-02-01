@@ -1,14 +1,48 @@
 // kilocode_change - new file
-import { describe, it, expect, beforeEach } from "vitest"
+import { describe, it, expect, beforeEach, vi } from "vitest"
 import { IdeExportService } from "../ide-export"
 import type { SecurityIssue } from "../types"
+import * as vscode from "vscode"
+
+// Mock vscode module
+vi.mock("vscode", () => ({
+	window: {
+		showInformationMessage: vi.fn(),
+		showWarningMessage: vi.fn(),
+		showErrorMessage: vi.fn(),
+		createTerminal: vi.fn(() => ({
+			sendText: vi.fn(),
+			dispose: vi.fn(),
+		})),
+		showTextDocument: vi.fn(),
+	},
+	workspace: {
+		openTextDocument: vi.fn(),
+		workspaceFolders: [{ uri: { fsPath: "/test/workspace" } }],
+	},
+	env: {
+		clipboard: {
+			writeText: vi.fn(),
+			readText: vi.fn(),
+		},
+	},
+}))
 
 describe("IdeExportService", () => {
 	let service: IdeExportService
 	let sampleIssue: SecurityIssue
+	let mockContext: vscode.ExtensionContext
 
 	beforeEach(() => {
-		service = new IdeExportService()
+		// Create mock context
+		mockContext = {
+			workspaceState: {
+				get: vi.fn().mockReturnValue("plain"),
+				update: vi.fn(),
+			},
+		} as any
+
+		service = new IdeExportService(mockContext)
 		sampleIssue = {
 			id: "issue-1",
 			severity: "high",
@@ -21,6 +55,9 @@ describe("IdeExportService", () => {
 			cwe: "CWE-89",
 			fixSuggestion: "Use parameterized queries or an ORM",
 		}
+
+		// Reset mocks
+		vi.clearAllMocks()
 	})
 
 	describe("formatExplanation", () => {
@@ -348,6 +385,109 @@ describe("IdeExportService", () => {
 
 			const result = service.formatExplanation(spaceIssue)
 			expect(result.cursor).toContain("src/my folder/file name.ts")
+		})
+	})
+
+	describe("copyToClipboard", () => {
+		it("should copy content to clipboard successfully", async () => {
+			const formats = service.formatExplanation(sampleIssue)
+			const result = await service.copyToClipboard(formats, { autoDetect: false })
+
+			expect(result.success).toBe(true)
+			expect(vscode.env.clipboard.writeText).toHaveBeenCalled()
+		})
+
+		it("should use preferred format from workspace state", async () => {
+			mockContext.workspaceState.get = vi.fn().mockReturnValue("cursor")
+			const formats = service.formatExplanation(sampleIssue)
+
+			const result = await service.copyToClipboard(formats, { autoDetect: false })
+
+			expect(result.format).toBe("cursor")
+		})
+
+		it("should override with preferred format option", async () => {
+			const formats = service.formatExplanation(sampleIssue)
+			const result = await service.copyToClipboard(formats, {
+				autoDetect: false,
+				preferredFormat: "cline",
+			})
+
+			expect(result.format).toBe("cline")
+		})
+
+		it("should sanitize sensitive information", async () => {
+			const issueWithSecret: SecurityIssue = {
+				...sampleIssue,
+				description: 'API key: "sk-1234567890abcdefghij" found in code',
+			}
+			const formats = service.formatExplanation(issueWithSecret)
+
+			await service.copyToClipboard(formats, { autoDetect: false })
+
+			const copiedText = (vscode.env.clipboard.writeText as any).mock.calls[0][0]
+			expect(copiedText).toContain("[REDACTED]")
+			expect(copiedText).not.toContain("sk-1234567890abcdefghij")
+		})
+
+		it("should show notification after successful copy", async () => {
+			const formats = service.formatExplanation(sampleIssue)
+			await service.copyToClipboard(formats, { autoDetect: false })
+
+			expect(vscode.window.showInformationMessage).toHaveBeenCalled()
+		})
+
+		it("should handle clipboard errors gracefully", async () => {
+			;(vscode.env.clipboard.writeText as any).mockRejectedValueOnce(new Error("Clipboard error"))
+
+			const formats = service.formatExplanation(sampleIssue)
+			const result = await service.copyToClipboard(formats)
+
+			expect(result.success).toBe(false)
+			expect(result.error).toBe("Clipboard error")
+		})
+	})
+
+	describe("detectExternalIde", () => {
+		it("should detect no IDE when none are present", () => {
+			const result = service.detectExternalIde()
+
+			expect(result.detected).toBe(false)
+			expect(result.name).toBe("Unknown")
+		})
+
+		// Note: IDE detection tests with environment variables are integration tests
+		// and would require actual file system setup. Skipping for unit tests.
+	})
+
+	describe("getPreferredFormat and setPreferredFormat", () => {
+		it("should get preferred format from workspace state", () => {
+			mockContext.workspaceState.get = vi.fn().mockReturnValue("cursor")
+
+			const format = service.getPreferredFormat()
+
+			expect(format).toBe("cursor")
+			expect(mockContext.workspaceState.get).toHaveBeenCalledWith(
+				"kilocode.security.preferredExportFormat",
+				"plain",
+			)
+		})
+
+		it("should set preferred format in workspace state", async () => {
+			await service.setPreferredFormat("cline")
+
+			expect(mockContext.workspaceState.update).toHaveBeenCalledWith(
+				"kilocode.security.preferredExportFormat",
+				"cline",
+			)
+		})
+
+		it("should default to plain format when not set", () => {
+			mockContext.workspaceState.get = vi.fn().mockImplementation((key, defaultValue) => defaultValue)
+
+			const format = service.getPreferredFormat()
+
+			expect(format).toBe("plain")
 		})
 	})
 })

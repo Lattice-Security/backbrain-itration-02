@@ -4,6 +4,7 @@ import { WebviewMessage } from "@roo-code/types"
 import { SecurityIssue, ScanOptions, ScanProgress, ScanResult, ExportFormat } from "./types"
 import { ScanOrchestrator, ExtendedScanResult } from "./scan-orchestrator"
 import { ProviderSettings } from "./ralph-loop"
+import type { ClineProvider } from "../../core/webview/ClineProvider"
 
 /**
  * SecurityService handles security scanning functionality and message protocol
@@ -14,6 +15,7 @@ export class SecurityService {
 	private onProgressCallback?: (progress: ScanProgress) => void
 	private scanOrchestrator?: ScanOrchestrator
 	private workspacePath?: string
+	private provider?: ClineProvider
 
 	constructor(private readonly context: vscode.ExtensionContext) {
 		// Get workspace path
@@ -21,6 +23,13 @@ export class SecurityService {
 		if (workspaceFolders && workspaceFolders.length > 0) {
 			this.workspacePath = workspaceFolders[0].uri.fsPath
 		}
+	}
+
+	/**
+	 * Set the provider reference for accessing state
+	 */
+	setProvider(provider: ClineProvider): void {
+		this.provider = provider
 	}
 
 	/**
@@ -130,7 +139,18 @@ export class SecurityService {
 	 */
 	private async getProviderSettings(): Promise<ProviderSettings | undefined> {
 		try {
-			// Get API configuration from workspace settings
+			// If provider is available, get settings from it
+			if (this.provider) {
+				const state = await this.provider.getState()
+				if (state.apiConfiguration) {
+					return {
+						apiProvider: state.apiConfiguration.apiProvider,
+						apiKey: state.apiConfiguration.apiKey,
+					}
+				}
+			}
+
+			// Fallback to workspace configuration
 			const config = vscode.workspace.getConfiguration("kilo-code")
 			const apiProvider = config.get<string>("apiProvider")
 			const apiKey = config.get<string>("apiKey")
