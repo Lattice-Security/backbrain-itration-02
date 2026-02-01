@@ -2,6 +2,8 @@
 import * as vscode from "vscode"
 import { WebviewMessage } from "@roo-code/types"
 import { SecurityIssue, ScanOptions, ScanProgress, ScanResult, ExportFormat } from "./types"
+import { ScanOrchestrator, ExtendedScanResult } from "./scan-orchestrator"
+import { ProviderSettings } from "./ralph-loop"
 
 /**
  * SecurityService handles security scanning functionality and message protocol
@@ -10,8 +12,16 @@ export class SecurityService {
 	private currentIssues: SecurityIssue[] = []
 	private isScanning: boolean = false
 	private onProgressCallback?: (progress: ScanProgress) => void
+	private scanOrchestrator?: ScanOrchestrator
+	private workspacePath?: string
 
-	constructor(private readonly context: vscode.ExtensionContext) {}
+	constructor(private readonly context: vscode.ExtensionContext) {
+		// Get workspace path
+		const workspaceFolders = vscode.workspace.workspaceFolders
+		if (workspaceFolders && workspaceFolders.length > 0) {
+			this.workspacePath = workspaceFolders[0].uri.fsPath
+		}
+	}
 
 	/**
 	 * Handle incoming webview messages related to security
@@ -56,30 +66,54 @@ export class SecurityService {
 			}
 		}
 
+		if (!this.workspacePath) {
+			return {
+				type: "securityScanError",
+				error: "No workspace folder open",
+			}
+		}
+
 		try {
 			this.isScanning = true
 
-			// Emit progress: Starting scan
-			this.emitProgress({
-				phase: "change-detection",
-				progress: 0,
-				message: "Detecting changed files...",
+			// Get provider settings from context
+			const providerSettings = await this.getProviderSettings()
+
+			// Initialize scan orchestrator
+			this.scanOrchestrator = new ScanOrchestrator(this.workspacePath, providerSettings)
+
+			// Wire up progress events
+			this.scanOrchestrator.on("progress", (progress: ScanProgress) => {
+				this.emitProgress(progress)
 			})
 
-			// TODO: Implement actual scan logic in future tasks
-			// For now, return empty results
-			const result: ScanResult = {
-				issues: [],
-				duration: 0,
-				filesScanned: 0,
-				timestamp: Date.now(),
+			this.scanOrchestrator.on("error", (error: Error) => {
+				console.error("Scan error:", error)
+			})
+
+			// Start scan
+			const scanOptions: ScanOptions = {
+				fullScan,
+				skipStatic: false,
+				skipAI: false,
 			}
 
+			const result: ExtendedScanResult = await this.scanOrchestrator.scan(scanOptions)
+
+			// Store issues
 			this.currentIssues = result.issues
+
+			// Return simplified result to webview
+			const scanResult: ScanResult = {
+				issues: result.issues,
+				duration: result.duration,
+				filesScanned: result.filesScanned,
+				timestamp: result.timestamp,
+			}
 
 			return {
 				type: "securityScanComplete",
-				scanResult: result,
+				scanResult,
 			}
 		} catch (error) {
 			return {
@@ -88,6 +122,30 @@ export class SecurityService {
 			}
 		} finally {
 			this.isScanning = false
+		}
+	}
+
+	/**
+	 * Get provider settings from extension context
+	 */
+	private async getProviderSettings(): Promise<ProviderSettings | undefined> {
+		try {
+			// Get API configuration from workspace settings
+			const config = vscode.workspace.getConfiguration("kilo-code")
+			const apiProvider = config.get<string>("apiProvider")
+			const apiKey = config.get<string>("apiKey")
+
+			if (!apiProvider) {
+				return undefined
+			}
+
+			return {
+				apiProvider,
+				apiKey,
+			}
+		} catch (error) {
+			console.error("Failed to get provider settings:", error)
+			return undefined
 		}
 	}
 
