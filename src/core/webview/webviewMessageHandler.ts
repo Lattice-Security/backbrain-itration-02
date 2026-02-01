@@ -4604,6 +4604,21 @@ export const webviewMessageHandler = async (
 		}
 		// kilocode_change end
 
+		// kilocode_change start: Security scanning message handlers
+		case "startSecurityScan":
+		case "getSecurityIssues":
+		case "selectSecurityIssues":
+		case "exportSecurityIssues":
+		case "navigateToSecurityIssue": {
+			const securityService = provider.getSecurityService()
+			const response = await securityService.handleMessage(message)
+			if (response) {
+				await provider.postMessageToWebview(response)
+			}
+			break
+		}
+		// kilocode_change end
+
 		default: {
 			// console.log(`Unhandled message type: ${message.type}`)
 			//

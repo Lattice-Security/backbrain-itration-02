@@ -78,6 +78,7 @@ import type { IndexProgressUpdate } from "../../services/code-index/interfaces/m
 import { MdmService } from "../../services/mdm/MdmService"
 import { SessionManager } from "../../shared/kilocode/cli-sessions/core/SessionManager"
 import { SkillsManager } from "../../services/skills/SkillsManager"
+import { SecurityService } from "../../services/security/security-service" // kilocode_change
 
 import { fileExistsAtPath } from "../../utils/fs"
 import { setTtsEnabled, setTtsSpeed } from "../../utils/tts"
@@ -165,6 +166,7 @@ export class ClineProvider
 	protected skillsManager?: SkillsManager
 	private marketplaceManager: MarketplaceManager
 	private mdmService?: MdmService
+	private securityService: SecurityService // kilocode_change
 	private taskCreationCallback: (task: Task) => void
 	private taskEventListeners: WeakMap<Task, Array<() => void>> = new WeakMap()
 	private currentWorkspacePath: string | undefined
@@ -232,6 +234,16 @@ export class ClineProvider
 		})
 
 		this.marketplaceManager = new MarketplaceManager(this.context, this.customModesManager)
+
+		// kilocode_change start: Initialize Security Service
+		this.securityService = new SecurityService(this.context)
+		this.securityService.onProgress((progress) => {
+			this.postMessageToWebview({
+				type: "securityScanProgress",
+				scanProgress: progress,
+			})
+		})
+		// kilocode_change end
 
 		// Forward <most> task events to the provider.
 		// We do something fairly similar for the IPC-based API.
@@ -2987,6 +2999,12 @@ export class ClineProvider
 	public getSkillsManager(): SkillsManager | undefined {
 		return this.skillsManager
 	}
+
+	// kilocode_change start
+	public getSecurityService(): SecurityService {
+		return this.securityService
+	}
+	// kilocode_change end
 
 	/**
 	 * Check if the current state is compliant with MDM policy
