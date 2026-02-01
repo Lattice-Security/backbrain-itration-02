@@ -66,3 +66,55 @@ export interface ScanOptions {
 }
 
 export type ExportFormat = "cursor" | "antigravity" | "windsurf" | "cline" | "roo-code" | "kilocode-cli"
+
+// Task Partitioner Types
+export interface FlowGroup {
+	name: string
+	priority: number
+	files: string[]
+	checklist: string[]
+}
+
+export interface AnalysisTask {
+	id: string
+	name: string
+	flowName: string
+	contextRequired: string[]
+	dependencies: string[] // Task IDs this depends on
+	estimatedTime?: string
+}
+
+export interface OrderedFlow {
+	name: string
+	priority: number
+	tasks: AnalysisTask[]
+	dependencies: string[] // Flow names this depends on
+}
+
+export interface ExecutionPlan {
+	flows: OrderedFlow[]
+	totalTasks: number
+	estimatedTime: string
+}
+
+export interface PRDConfig {
+	project: {
+		name: string
+		version: string
+		description: string
+	}
+	context: {
+		max_tokens: number
+		priority_order: string[]
+	}
+	flows: FlowGroup[]
+	tasks: PRDTask[]
+}
+
+export interface PRDTask {
+	id: string
+	name: string
+	flow: string
+	status: string
+	context_required: string[]
+}
