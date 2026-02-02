@@ -62,6 +62,7 @@ export interface ChatViewProps {
 	isHidden: boolean
 	showAnnouncement: boolean
 	hideAnnouncement: () => void
+	hasTabBar?: boolean // kilocode_change: Add prop to adjust top positioning
 }
 
 export interface ChatViewRef {
@@ -74,7 +75,7 @@ export const MAX_IMAGES_PER_MESSAGE = 20 // This is the Anthropic limit.
 const isMac = navigator.platform.toUpperCase().indexOf("MAC") >= 0
 
 const ChatViewComponent: React.ForwardRefRenderFunction<ChatViewRef, ChatViewProps> = (
-	{ isHidden, showAnnouncement, hideAnnouncement },
+	{ isHidden, showAnnouncement, hideAnnouncement, hasTabBar = false }, // kilocode_change: Add hasTabBar prop
 	ref,
 ) => {
 	const isMountedRef = useRef(true)
@@ -1550,7 +1551,8 @@ const ChatViewComponent: React.ForwardRefRenderFunction<ChatViewRef, ChatViewPro
 			className={
 				isHidden
 					? "hidden"
-					: "fixed top-0 left-0 right-0 max-w-5xl mx-auto bottom-0 flex flex-col overflow-hidden" // kilocode_change; add max-w-5xl
+					: // kilocode_change: Add top padding when TabBar is visible to prevent overlap
+						`fixed ${hasTabBar ? "top-[37px]" : "top-0"} left-0 right-0 max-w-5xl mx-auto bottom-0 flex flex-col overflow-hidden`
 			}>
 			{(showAnnouncement || showAnnouncementModal) && (
 				<Announcement

@@ -346,14 +346,16 @@ const App = () => {
 	// Do not conditionally load ChatView, it's expensive and there's state we
 	// don't want to lose (user input, disableInput, askResponse promise, etc.)
 	// kilocode_change: no WelcomeViewProvider toggle
+	// kilocode_change start: Calculate if TabBar is shown
+	const showTabBar = tab === "security" || tab === "chat"
+	// kilocode_change end
+
 	return showWelcome ? (
 		<WelcomeView />
 	) : (
 		<>
 			{/* kilocode_change start: Add TabBar for Security/Agentic navigation */}
-			{(tab === "security" || tab === "chat") && (
-				<TabBar activeTab={tab as AppTab} onTabChange={(newTab) => switchTab(newTab)} />
-			)}
+			{showTabBar && <TabBar activeTab={tab as AppTab} onTabChange={(newTab) => switchTab(newTab)} />}
 			{/* kilocode_change end */}
 			{/* kilocode_change start */}
 			<MemoryWarningBanner />
@@ -373,7 +375,11 @@ const App = () => {
 			{tab === "profile" && <ProfileView onDone={() => switchTab("chat")} />}
 			{tab === "auth" && <AuthView returnTo={authReturnTo} profileName={authProfileName} />}
 			{/* kilocode_change: add security panel */}
-			{tab === "security" && <SecurityPanel onDone={() => switchTab("chat")} />}
+			{tab === "security" && (
+				<div className="fixed top-[37px] left-0 right-0 bottom-0 overflow-hidden">
+					<SecurityPanel onDone={() => switchTab("chat")} />
+				</div>
+			)}
 			{tab === "marketplace" && (
 				<MarketplaceView
 					stateManager={marketplaceStateManager}
@@ -400,6 +406,7 @@ const App = () => {
 				isHidden={tab !== "chat"}
 				showAnnouncement={showAnnouncement}
 				hideAnnouncement={() => setShowAnnouncement(false)}
+				hasTabBar={showTabBar}
 			/>
 			<MemoizedHumanRelayDialog
 				isOpen={humanRelayDialogState.isOpen}
