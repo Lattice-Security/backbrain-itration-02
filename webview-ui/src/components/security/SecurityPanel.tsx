@@ -26,6 +26,12 @@ const SecurityPanel: React.FC<SecurityPanelProps> = () => {
 	const [issues, setIssues] = useState<SecurityIssue[]>([])
 	const [selectedIssueIds, setSelectedIssueIds] = useState<Set<string>>(new Set())
 	const [isScanning, setIsScanning] = useState(false)
+	const [scanProgress, setScanProgress] = useState<{
+		phase: string
+		progress: number
+		message: string
+	} | null>(null)
+	const [error, setError] = useState<string | null>(null)
 	const [showFormatMenu, setShowFormatMenu] = useState(false)
 	const [notification, setNotification] = useState<{
 		type: "success" | "error"
@@ -41,6 +47,36 @@ const SecurityPanel: React.FC<SecurityPanelProps> = () => {
 			const message = event.data
 
 			switch (message.type) {
+				case "securityScanComplete":
+					setIssues(message.scanResult.issues)
+					setIsScanning(false)
+					setScanProgress(null)
+					setNotification({
+						type: "success",
+						message: `Scan complete: ${message.scanResult.issues.length} issue${message.scanResult.issues.length === 1 ? "" : "s"} found`,
+					})
+					setTimeout(() => setNotification(null), 5000)
+					break
+
+				case "securityScanError":
+					setIsScanning(false)
+					setScanProgress(null)
+					setError(message.error)
+					setNotification({
+						type: "error",
+						message: `Scan failed: ${message.error}`,
+					})
+					setTimeout(() => setNotification(null), 5000)
+					break
+
+				case "securityScanProgress":
+					setScanProgress(message.scanProgress)
+					break
+
+				case "securityIssuesResponse":
+					setIssues(message.securityIssues)
+					break
+
 				case "securityClipboardCopySuccess": {
 					const formatName = message.format.charAt(0).toUpperCase() + message.format.slice(1)
 					let msg = `Copied to clipboard in ${formatName} format`
@@ -66,6 +102,11 @@ const SecurityPanel: React.FC<SecurityPanelProps> = () => {
 		return () => window.removeEventListener("message", handleMessage)
 	}, [])
 
+	// Load existing issues on mount
+	useEffect(() => {
+		vscode.postMessage({ type: "getSecurityIssues" })
+	}, [])
+
 	// Close dropdown when clicking outside
 	useEffect(() => {
 		const handleClickOutside = (event: MouseEvent) => {
@@ -87,54 +128,15 @@ const SecurityPanel: React.FC<SecurityPanelProps> = () => {
 	const selectedIssues = issues.filter((issue) => selectedIssueIds.has(issue.id))
 
 	// Handle scan start
-	const handleStartScan = useCallback(() => {
+	const handleStartScan = useCallback((fullScan: boolean = false) => {
 		setIsScanning(true)
-		console.log("Start scan clicked")
+		setScanProgress(null)
+		setError(null)
 
-		// TODO: Send message to extension to start scan
-		// For now, simulate scan with mock data
-		setTimeout(() => {
-			const mockIssues: SecurityIssue[] = [
-				{
-					id: "1",
-					severity: "critical",
-					type: "SQL Injection",
-					title: "Potential SQL Injection vulnerability",
-					description: "User input is directly concatenated into SQL query without sanitization",
-					file: "src/database/queries.ts",
-					line: 42,
-					column: 15,
-					cwe: "CWE-89",
-					fixSuggestion: "Use parameterized queries or prepared statements",
-				},
-				{
-					id: "2",
-					severity: "high",
-					type: "XSS",
-					title: "Cross-Site Scripting (XSS) vulnerability",
-					description: "User input rendered without proper escaping",
-					file: "src/components/UserProfile.tsx",
-					line: 128,
-					column: 8,
-					cwe: "CWE-79",
-					fixSuggestion: "Use React's built-in XSS protection or sanitize user input",
-				},
-				{
-					id: "3",
-					severity: "medium",
-					type: "Hardcoded Secret",
-					title: "Hardcoded API key detected",
-					description: "API key found in source code",
-					file: "src/config/api.ts",
-					line: 5,
-					column: 20,
-					cwe: "CWE-798",
-					fixSuggestion: "Move API keys to environment variables",
-				},
-			]
-			setIssues(mockIssues)
-			setIsScanning(false)
-		}, 2000)
+		vscode.postMessage({
+			type: "startSecurityScan",
+			fullScan,
+		})
 	}, [])
 
 	// Handle copy to clipboard with format
@@ -163,36 +165,26 @@ const SecurityPanel: React.FC<SecurityPanelProps> = () => {
 	// Handle issue selection
 	const handleIssueSelect = useCallback((issueIds: string[]) => {
 		setSelectedIssueIds(new Set(issueIds))
+
+		// Notify backend of selection for context
+		vscode.postMessage({
+			type: "selectSecurityIssues",
+			issueIds,
+		})
 	}, [])
 
 	// Handle issue click (navigate to code)
 	const handleIssueClick = useCallback((issue: SecurityIssue) => {
-		console.log("Navigate to:", issue.file, issue.line)
-		// TODO: Send message to extension to navigate to file location
+		vscode.postMessage({
+			type: "navigateToSecurityIssue",
+			issueId: issue.id,
+		})
 	}, [])
 
 	// Handle clear selection
 	const handleClearSelection = useCallback(() => {
 		setSelectedIssueIds(new Set())
 	}, [])
-
-	// Handle fix selected
-	const handleFixSelected = useCallback(() => {
-		console.log("Fix selected issues:", selectedIssues)
-		// TODO: Send message to extension to fix selected issues
-	}, [selectedIssues])
-
-	// Handle explain
-	const handleExplain = useCallback(() => {
-		console.log("Explain selected issues:", selectedIssues)
-		// TODO: Send message to extension to explain selected issues
-	}, [selectedIssues])
-
-	// Handle export from chat
-	const handleExportFromChat = useCallback(() => {
-		console.log("Export from chat:", selectedIssues)
-		// TODO: Send message to extension to export selected issues
-	}, [selectedIssues])
 
 	return (
 		<div className="flex flex-col h-full bg-vscode-editor-background">
@@ -203,6 +195,37 @@ const SecurityPanel: React.FC<SecurityPanelProps> = () => {
 						notification.type === "success" ? "bg-green-600 text-white" : "bg-red-600 text-white"
 					}`}>
 					{notification.message}
+				</div>
+			)}
+
+			{/* Error banner */}
+			{error && (
+				<div className="flex-shrink-0 px-4 py-2 bg-red-600 text-white flex items-center justify-between">
+					<span className="text-sm">{error}</span>
+					<button
+						onClick={() => setError(null)}
+						className="p-1 hover:bg-red-700 rounded"
+						aria-label="Dismiss error">
+						×
+					</button>
+				</div>
+			)}
+
+			{/* Progress indicator */}
+			{isScanning && scanProgress && (
+				<div className="flex-shrink-0 px-4 py-2 bg-vscode-editor-background border-b border-vscode-panel-border">
+					<div className="flex items-center justify-between mb-1">
+						<span className="text-xs text-vscode-descriptionForeground">
+							{scanProgress.phase}: {scanProgress.message}
+						</span>
+						<span className="text-xs text-vscode-descriptionForeground">{scanProgress.progress}%</span>
+					</div>
+					<div className="w-full bg-vscode-progressBar-background rounded-full h-1.5">
+						<div
+							className="bg-vscode-progressBar-foreground h-1.5 rounded-full transition-all duration-300"
+							style={{ width: `${scanProgress.progress}%` }}
+						/>
+					</div>
 				</div>
 			)}
 
@@ -219,10 +242,19 @@ const SecurityPanel: React.FC<SecurityPanelProps> = () => {
 				<div className="flex items-center gap-2">
 					<button
 						className="flex items-center gap-2 px-3 py-1.5 text-sm font-medium text-vscode-button-foreground bg-vscode-button-background hover:bg-vscode-button-hoverBackground rounded disabled:opacity-50 disabled:cursor-not-allowed"
-						onClick={handleStartScan}
-						disabled={isScanning}>
+						onClick={() => handleStartScan(false)}
+						disabled={isScanning}
+						title="Scan changed files">
 						<Play size={14} />
 						{isScanning ? "Scanning..." : "Start Scan"}
+					</button>
+					<button
+						className="flex items-center gap-2 px-3 py-1.5 text-sm font-medium text-vscode-button-foreground bg-vscode-button-secondaryBackground hover:bg-vscode-button-secondaryHoverBackground rounded disabled:opacity-50 disabled:cursor-not-allowed"
+						onClick={() => handleStartScan(true)}
+						disabled={isScanning}
+						title="Scan all files (ignores change detection)">
+						<Play size={14} />
+						Full Scan
 					</button>
 					{issues.length > 0 && (
 						<div className="relative" ref={formatMenuRef}>
@@ -286,13 +318,7 @@ const SecurityPanel: React.FC<SecurityPanelProps> = () => {
 
 				{/* Right column: Security Chat */}
 				<div className="w-1/2 overflow-hidden">
-					<SecurityChat
-						selectedIssues={selectedIssues}
-						onClearSelection={handleClearSelection}
-						onFixSelected={handleFixSelected}
-						onExplain={handleExplain}
-						onExport={handleExportFromChat}
-					/>
+					<SecurityChat selectedIssues={selectedIssues} onClearSelection={handleClearSelection} />
 				</div>
 			</div>
 		</div>

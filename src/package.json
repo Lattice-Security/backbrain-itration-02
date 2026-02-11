@@ -558,6 +558,21 @@
 					"default": "",
 					"description": "%settings.autoImportSettingsPath.description%"
 				},
+				"kilo-code.securityScanDebug": {
+					"type": "boolean",
+					"default": false,
+					"description": "%settings.securityScanDebug.description%"
+				},
+				"kilo-code.securityScanUseSystemPackageManagers": {
+					"type": "boolean",
+					"default": false,
+					"description": "%settings.securityScanUseSystemPackageManagers.description%"
+				},
+				"kilo-code.securityScanInstallJoern": {
+					"type": "boolean",
+					"default": false,
+					"description": "%settings.securityScanInstallJoern.description%"
+				},
 				"kilo-code.maximumIndexedFilesForFileSearch": {
 					"type": "number",
 					"default": 10000,

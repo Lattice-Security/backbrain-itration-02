@@ -1,0 +1,202 @@
+# Ralph/Ralphy Development Configuration
+# ========================================
+# This file defines the task breakdown and flow groups for multi-agent coordination.
+
+project:
+    name: "BackBrain Security Integration into Kilo Code"
+    version: "2.0.0"
+    description: |
+        Integrate BackBrain's security scanning capabilities into Kilo Code extension.
+        Security panel becomes the primary UI, with agentic development as secondary tab.
+
+# Token budget for context curator
+context:
+    max_tokens: 8000
+    priority_order:
+        - codebase_patterns # From AGENTS.md
+        - current_task # Current flow checklist
+        - prior_findings # Relevant previous findings
+        - examples # Vibe-code examples
+
+# Development flow groups - processed in order by priority
+flows:
+    - name: "Ralph/Ralphy Infrastructure"
+      priority: 1
+      files:
+          - ".ralphy/*"
+          - "todo/docs/*"
+      checklist:
+          - "Create PRD.yaml with all task definitions"
+          - "Create AGENTS.md with initial codebase patterns"
+          - "Create progress.txt for learning accumulation"
+          - "Create prompts for each task"
+
+    - name: "Security Panel UI"
+      priority: 2
+      files:
+          - "webview-ui/src/components/security/*"
+          - "webview-ui/src/App.tsx"
+      checklist:
+          - "Add tab navigation structure (Security/Agentic)"
+          - "Create SecurityPanel.tsx container"
+          - "Create IssueList.tsx with selection"
+          - "Create SecurityChat.tsx with chat integration"
+          - "Wire up webview message handlers"
+
+    - name: "Scan Engine Core"
+      priority: 3
+      files:
+          - "src/services/security/*"
+          - "src/services/review/*"
+      checklist:
+          - "Create scan-state-manager.ts (git integration)"
+          - "Create product-profiler.ts (tech stack detection)"
+          - "Create threat-modeler.ts (security checklist generation)"
+          - "Create config-rules-scanner.ts (deterministic rules)"
+
+    - name: "Ralph Loop Implementation"
+      priority: 4
+      files:
+          - "src/services/security/context-curator.ts"
+          - "src/services/security/ralph-loop.ts"
+          - "src/services/security/security-analyst.ts"
+      checklist:
+          - "Create context-curator.ts (token budget, relevance scoring)"
+          - "Create task-partitioner.ts (flow group ordering)"
+          - "Create ralph-loop.ts (orchestration)"
+          - "Create security-analyst.ts (analysis agent)"
+
+    - name: "IDE Export Integration"
+      priority: 5
+      files:
+          - "src/services/security/ide-export.ts"
+      checklist:
+          - "Format for Cursor/Antigravity/Windsurf"
+          - "Format for Cline/Roo Code/Kilo Code CLI"
+          - "Copy-to-clipboard with context"
+
+# Task definitions with context requirements
+tasks:
+    # Phase 1: Setup
+    - id: "1.1"
+      name: "Create PRD.yaml"
+      flow: "Ralph/Ralphy Infrastructure"
+      status: "done"
+      context_required: []
+
+    - id: "1.2"
+      name: "Create AGENTS.md with codebase patterns"
+      flow: "Ralph/Ralphy Infrastructure"
+      status: "done"
+      context_required:
+          - "packages/core"
+          - "webview-ui/src"
+          - "src/services"
+
+    - id: "1.3"
+      name: "Create Ralph/Ralphy prompts"
+      flow: "Ralph/Ralphy Infrastructure"
+      status: "done"
+      context_required:
+          - "AGENTS.md"
+          - "PRD.yaml"
+
+    - id: "1.4"
+      name: "Create progress.txt for learning accumulation"
+      flow: "Ralph/Ralphy Infrastructure"
+      status: "done"
+      context_required:
+          - "AGENTS.md"
+          - "PRD.yaml"
+
+    # Phase 2: Security UI
+    - id: "2.1"
+      name: "Add security tab to App.tsx"
+      flow: "Security Panel UI"
+      status: "pending"
+      context_required:
+          - "webview-ui/src/App.tsx"
+          - "webview-ui/src/components"
+
+    - id: "2.2"
+      name: "Create IssueList component"
+      flow: "Security Panel UI"
+      status: "pending"
+      context_required:
+          - "webview-ui/src/components/chat"
+          - "src/shared/WebviewMessage.ts"
+
+    - id: "2.3"
+      name: "Create SecurityChat component"
+      flow: "Security Panel UI"
+      status: "pending"
+      context_required:
+          - "webview-ui/src/components/chat"
+          - "src/core/Cline.ts"
+
+    # Phase 3: Scan Engine
+    - id: "3.1"
+      name: "Create scan-state-manager.ts"
+      flow: "Scan Engine Core"
+      status: "pending"
+      context_required:
+          - "src/utils/git.ts"
+          - "src/services/review"
+
+    - id: "3.2"
+      name: "Create product-profiler.ts"
+      flow: "Scan Engine Core"
+      status: "done"
+      context_required:
+          - "src/integrations/misc"
+
+    - id: "3.3"
+      name: "Create threat-modeler.ts"
+      flow: "Scan Engine Core"
+      status: "done"
+      context_required:
+          - "src/api/providers"
+          - "product-profiler.ts"
+
+    # Phase 4: Ralph Loop
+    - id: "4.1"
+      name: "Create context-curator.ts"
+      flow: "Ralph Loop Implementation"
+      status: "done"
+      context_required:
+          - "progress.txt"
+          - "AGENTS.md"
+          - "threat-modeler.ts"
+
+    - id: "4.2"
+      name: "Create task-partitioner.ts"
+      flow: "Ralph Loop Implementation"
+      status: "done"
+      context_required:
+          - "context-curator.ts"
+          - "prd.yaml"
+
+    - id: "4.3"
+      name: "Create ralph-loop.ts"
+      flow: "Ralph Loop Implementation"
+      status: "pending"
+      context_required:
+          - "context-curator.ts"
+          - "task-partitioner.ts"
+
+    - id: "4.4"
+      name: "Create security-analyst.ts"
+      flow: "Ralph Loop Implementation"
+      status: "pending"
+      context_required:
+          - "threat-modeler.ts"
+          - "src/api/providers"
+
+    # Phase 5: Export
+    - id: "5.1"
+      name: "Create ide-export.ts"
+      flow: "IDE Export Integration"
+      status: "done"
+      context_required:
+          - "security-analyst.ts"
+          - "src/shared"

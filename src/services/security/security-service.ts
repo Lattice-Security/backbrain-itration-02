@@ -1,9 +1,11 @@
 // kilocode_change - new file
 import * as vscode from "vscode"
-import { WebviewMessage } from "@roo-code/types"
+import * as path from "path"
+import { WebviewMessage, ExtensionMessage } from "@roo-code/types"
 import { SecurityIssue, ScanOptions, ScanProgress, ScanResult, ExportFormat } from "./types"
-import { ScanOrchestrator, ExtendedScanResult } from "./scan-orchestrator"
+import { ScanOrchestrator, ExtendedScanResult, SecurityLogLevel } from "./scan-orchestrator"
 import { ProviderSettings } from "./ralph-loop"
+import { IdeExportService } from "./ide-export"
 import type { ClineProvider } from "../../core/webview/ClineProvider"
 
 /**
@@ -11,11 +13,13 @@ import type { ClineProvider } from "../../core/webview/ClineProvider"
  */
 export class SecurityService {
 	private currentIssues: SecurityIssue[] = []
+	private selectedIssueIds: string[] = []
 	private isScanning: boolean = false
 	private onProgressCallback?: (progress: ScanProgress) => void
 	private scanOrchestrator?: ScanOrchestrator
 	private workspacePath?: string
 	private provider?: ClineProvider
+	private readonly logPrefix = "[SecurityScan]"
 
 	constructor(private readonly context: vscode.ExtensionContext) {
 		// Get workspace path
@@ -35,7 +39,7 @@ export class SecurityService {
 	/**
 	 * Handle incoming webview messages related to security
 	 */
-	async handleMessage(message: WebviewMessage): Promise<WebviewMessage | undefined> {
+	async handleMessage(message: WebviewMessage): Promise<ExtensionMessage | undefined> {
 		switch (message.type) {
 			case "startSecurityScan":
 				return await this.handleStartScan(message.fullScan ?? false)
@@ -67,7 +71,7 @@ export class SecurityService {
 	/**
 	 * Start a security scan
 	 */
-	private async handleStartScan(fullScan: boolean): Promise<WebviewMessage> {
+	private async handleStartScan(fullScan: boolean): Promise<ExtensionMessage> {
 		if (this.isScanning) {
 			return {
 				type: "securityScanError",
@@ -88,24 +92,52 @@ export class SecurityService {
 			// Get provider settings from context
 			const providerSettings = await this.getProviderSettings()
 
-			// Initialize scan orchestrator
-			this.scanOrchestrator = new ScanOrchestrator(this.workspacePath, providerSettings)
-
-			// Wire up progress events
-			this.scanOrchestrator.on("progress", (progress: ScanProgress) => {
-				this.emitProgress(progress)
-			})
-
-			this.scanOrchestrator.on("error", (error: Error) => {
-				console.error("Scan error:", error)
-			})
-
-			// Start scan
 			const scanOptions: ScanOptions = {
 				fullScan,
 				skipStatic: false,
 				skipAI: false,
+				autoInstallTools: true,
+				installJoern: this.isJoernInstallEnabled(),
 			}
+
+			const promptDecision = await this.handleMissingApiKey(providerSettings)
+			if (promptDecision === "cancel") {
+				this.debugLog("warn", "Scan cancelled due to missing API key configuration")
+				return {
+					type: "securityScanError",
+					error: "Scan cancelled. Configure an API key to enable agent analysis.",
+				}
+			}
+
+			if (promptDecision === "skip") {
+				this.debugLog("info", "Proceeding with scan without AI analysis")
+				scanOptions.skipAI = true
+			}
+
+			this.debugLog(
+				"info",
+				`Starting scan (fullScan=${scanOptions.fullScan}, skipStatic=${scanOptions.skipStatic}, skipAI=${scanOptions.skipAI})`,
+			)
+
+			// Initialize scan orchestrator
+			this.scanOrchestrator = new ScanOrchestrator(this.workspacePath, providerSettings, {
+				logger: this.isSecurityDebugEnabled()
+					? (level, message) => {
+							this.debugLog(level, message)
+						}
+					: undefined,
+				allowSystemPackageManagers: this.isSystemPackageManagersEnabled(),
+			})
+
+			// Wire up progress events
+			this.scanOrchestrator.on("progress", (progress: ScanProgress) => {
+				this.emitProgress(progress)
+				this.debugLog("debug", `Progress: ${progress.phase} ${progress.progress}% - ${progress.message}`)
+			})
+
+			this.scanOrchestrator.on("error", (error: Error) => {
+				this.debugLog("error", `Scan error: ${error.message}`)
+			})
 
 			const result: ExtendedScanResult = await this.scanOrchestrator.scan(scanOptions)
 
@@ -131,6 +163,97 @@ export class SecurityService {
 			}
 		} finally {
 			this.isScanning = false
+			this.debugLog("info", "Scan finished")
+		}
+	}
+
+	private async handleMissingApiKey(providerSettings?: ProviderSettings): Promise<"continue" | "skip" | "cancel"> {
+		if (!this.requiresApiKey(providerSettings)) {
+			return "continue"
+		}
+
+		const choice = await vscode.window.showWarningMessage(
+			"No API key is configured for agent-based security scanning. Configure a provider to enable agent analysis.",
+			{ modal: true },
+			"Open Settings",
+			"Scan without AI",
+		)
+
+		if (choice === "Open Settings") {
+			if (this.provider) {
+				await vscode.commands.executeCommand("kilo-code.SidebarProvider.focus")
+				await this.provider.postMessageToWebview({
+					type: "action",
+					action: "settingsButtonClicked",
+					values: { section: "providers" },
+				})
+				await this.provider.postMessageToWebview({ type: "action", action: "didBecomeVisible" })
+			}
+			return "cancel"
+		}
+
+		if (choice === "Scan without AI") {
+			return "skip"
+		}
+
+		return "cancel"
+	}
+
+	private requiresApiKey(providerSettings?: ProviderSettings): boolean {
+		if (!providerSettings?.apiProvider) {
+			return true
+		}
+
+		const provider = providerSettings.apiProvider.toLowerCase()
+		const localProviders = new Set(["ollama", "lm-studio", "vscode-llm", "vscode-llm-proxy", "local"])
+
+		if (localProviders.has(provider)) {
+			return false
+		}
+
+		return !providerSettings.apiKey
+	}
+
+	private isSecurityDebugEnabled(): boolean {
+		try {
+			const config = vscode.workspace.getConfiguration("kilo-code")
+			return config.get<boolean>("securityScanDebug") ?? false
+		} catch (error) {
+			return false
+		}
+	}
+
+	private isSystemPackageManagersEnabled(): boolean {
+		try {
+			const config = vscode.workspace.getConfiguration("kilo-code")
+			return config.get<boolean>("securityScanUseSystemPackageManagers") ?? false
+		} catch (error) {
+			return false
+		}
+	}
+
+	private isJoernInstallEnabled(): boolean {
+		try {
+			const config = vscode.workspace.getConfiguration("kilo-code")
+			return config.get<boolean>("securityScanInstallJoern") ?? false
+		} catch (error) {
+			return false
+		}
+	}
+
+	private debugLog(level: SecurityLogLevel, message: string): void {
+		if (!this.isSecurityDebugEnabled()) {
+			return
+		}
+
+		const normalizedMessage = message.startsWith(this.logPrefix)
+			? message.slice(this.logPrefix.length).trimStart()
+			: message
+		const formatted = `${this.logPrefix} [${level.toUpperCase()}] ${normalizedMessage}`
+		if (this.provider) {
+			this.provider.log(formatted)
+		} else {
+			console.log(formatted)
 		}
 	}
 
@@ -142,7 +265,7 @@ export class SecurityService {
 			// If provider is available, get settings from it
 			if (this.provider) {
 				const state = await this.provider.getState()
-				if (state.apiConfiguration) {
+				if (state.apiConfiguration?.apiProvider) {
 					return {
 						apiProvider: state.apiConfiguration.apiProvider,
 						apiKey: state.apiConfiguration.apiKey,
@@ -155,13 +278,15 @@ export class SecurityService {
 			const apiProvider = config.get<string>("apiProvider")
 			const apiKey = config.get<string>("apiKey")
 
+			// Return undefined if no provider is configured
 			if (!apiProvider) {
 				return undefined
 			}
 
+			// At this point, apiProvider is guaranteed to be a string
 			return {
-				apiProvider,
-				apiKey,
+				apiProvider: apiProvider as string,
+				apiKey: apiKey,
 			}
 		} catch (error) {
 			console.error("Failed to get provider settings:", error)
@@ -172,7 +297,7 @@ export class SecurityService {
 	/**
 	 * Get current security issues
 	 */
-	private handleGetIssues(): WebviewMessage {
+	private handleGetIssues(): ExtensionMessage {
 		return {
 			type: "securityIssuesResponse",
 			securityIssues: this.currentIssues,
@@ -182,26 +307,62 @@ export class SecurityService {
 	/**
 	 * Handle issue selection (for context in chat)
 	 */
-	private handleSelectIssues(issueIds: string[]): WebviewMessage | undefined {
-		// TODO: Implement issue selection logic
-		// This will be used to provide context to the security chat
+	private handleSelectIssues(issueIds: string[]): ExtensionMessage | undefined {
+		// Store selected issue IDs for context
+		this.selectedIssueIds = issueIds
 		return undefined
+	}
+
+	/**
+	 * Get selected issues
+	 */
+	getSelectedIssues(): SecurityIssue[] {
+		return this.currentIssues.filter((issue) => this.selectedIssueIds.includes(issue.id))
 	}
 
 	/**
 	 * Export security issues to specified format
 	 */
-	private async handleExportIssues(issueIds: string[], format: ExportFormat): Promise<WebviewMessage> {
+	private async handleExportIssues(issueIds: string[], format: ExportFormat): Promise<ExtensionMessage> {
 		try {
-			// TODO: Implement export logic in future tasks (task 6.1)
-			// For now, just acknowledge the request
-			return {
-				type: "securityIssuesResponse",
-				text: `Export to ${format} not yet implemented`,
+			// Filter issues by provided IDs (or use all if none provided)
+			const issuesToExport =
+				issueIds.length > 0 ? this.currentIssues.filter((i) => issueIds.includes(i.id)) : this.currentIssues
+
+			if (issuesToExport.length === 0) {
+				return {
+					type: "securityClipboardCopyError",
+					error: "No issues to export",
+				}
+			}
+
+			// Create IDE export service
+			const exportService = new IdeExportService(this.context)
+
+			// Format issues for batch fix
+			const formattedContent = exportService.formatBatchFix(issuesToExport)
+
+			// Copy to clipboard with auto-detection
+			const result = await exportService.copyToClipboard(formattedContent, {
+				preferredFormat: format,
+				autoDetect: true,
+			})
+
+			if (result.success) {
+				return {
+					type: "securityClipboardCopySuccess",
+					format: result.format,
+					detectedIde: result.detectedIde,
+				}
+			} else {
+				return {
+					type: "securityClipboardCopyError",
+					error: result.error || "Export failed",
+				}
 			}
 		} catch (error) {
 			return {
-				type: "securityScanError",
+				type: "securityClipboardCopyError",
 				error: error instanceof Error ? error.message : "Export failed",
 			}
 		}
@@ -210,7 +371,7 @@ export class SecurityService {
 	/**
 	 * Navigate to a security issue in the editor
 	 */
-	private async handleNavigateToIssue(issueId: string): Promise<WebviewMessage | undefined> {
+	private async handleNavigateToIssue(issueId: string): Promise<ExtensionMessage | undefined> {
 		const issue = this.currentIssues.find((i) => i.id === issueId)
 		if (!issue) {
 			return {
@@ -221,7 +382,11 @@ export class SecurityService {
 
 		try {
 			// Open the file and navigate to the line
-			const uri = vscode.Uri.file(issue.file)
+			const filePath =
+				this.workspacePath && !path.isAbsolute(issue.file)
+					? path.join(this.workspacePath, issue.file)
+					: issue.file
+			const uri = vscode.Uri.file(filePath)
 			const document = await vscode.workspace.openTextDocument(uri)
 			const editor = await vscode.window.showTextDocument(document)
 

@@ -247,13 +247,22 @@ export class SecurityAnalyst {
 		})
 
 		// Check for path traversal
+		const userInputVars = new Set<string>()
+		lines.forEach((line) => {
+			const match = line.match(/const\s+(\w+)\s*=\s*req\.(params|query|body)/)
+			if (match?.[1]) {
+				userInputVars.add(match[1])
+			}
+		})
+
 		lines.forEach((line, index) => {
-			if (
-				(line.includes("readFile") || line.includes("writeFile") || line.includes("unlink")) &&
-				(line.includes("req.") || line.includes("params") || line.includes("query")) &&
-				!line.includes("path.basename") &&
-				!line.includes("path.join")
-			) {
+			const usesUserVar = Array.from(userInputVars).some((variable) => new RegExp(`\\b${variable}\\b`).test(line))
+			const usesFileOps = line.includes("readFile") || line.includes("writeFile") || line.includes("unlink")
+			const usesUserInput =
+				line.includes("req.") || line.includes("params") || line.includes("query") || usesUserVar
+			const isSanitized = line.includes("path.basename") || line.includes("path.join")
+
+			if (usesFileOps && usesUserInput && !isSanitized) {
 				findings.push({
 					id: `vuln-path-traversal-${filePath}-${index}`,
 					severity: "high",

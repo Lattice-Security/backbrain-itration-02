@@ -1,0 +1,755 @@
+# BackBrain Product Roadmap
+
+> **Vision:** Code that just works. No debugging marathons after vibe coding.
+
+---
+
+## 📊 Progress Overview
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                    OVERALL PROJECT COMPLETION                              │
+├─────────────────────────────────────────────────────────────────────────────┤
+│                                                                            │
+│  Foundation (Phase 1-7):  ██████████████████████████████ 100% ✅         │
+│                                                                            │
+│  MVP (Phase 8-13):        ████████████████████████████░░  92% 🔄         │
+│                                                                            │
+│  Scan Engine v2 (Phase 14): ██████████████████████████░░░  90% 🔄         │
+│                                                                            │
+│  Post-MVP (Phase 15-18):  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░   0% 📋         │
+│                                                                            │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                      FEATURE IMPLEMENTATION STATUS                         │
+├─────────────────────────────────────────────────────────────────────────────┤
+│                                                                            │
+│  ✅ Core Architecture        ██████████████████████████████ 100%        │
+│  ✅ Security Scanning        ██████████████████████████████ 100%        │
+│  ✅ Vibe-Code Detection     ██████████████████████████████ 100%        │
+│  ✅ Severity Panel          ██████████████████████████████ 100%        │
+│  ✅ AI Integration          ██████████████████████████████ 100%        │
+│  ✅ Auto-Fix & Revert        ██████████████████████████████ 100%        │
+│  ✅ Report Generation       ██████████████████████████████ 100%        │
+│  ✅ Testing & Polish        ██████████████████████████████ 100%        │
+│  ✅ Scan Engine v2          ███████████████████████████░░░  90%        │
+│  🔄 MVP Launch              ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░   0%  (Next) │
+│  📋 Workflow Visualization ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░   0%         │
+│  📋 File Graph            ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░   0%         │
+│  📋 Learning System        ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░   0%         │
+│  🚀 Standalone IDE         ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░   0%         │
+│                                                                            │
+└─────────────────────────────────────────────────────────────────────────────┘
+```
+
+---
+
+## 🏗️ Foundation Phases (Complete)
+
+### **Phase 1: Product Planning** ✅
+
+**Duration:** 1 day
+**What We Built:**
+
+- Product vision document
+- Feature specifications with diagrams
+- Technology stack decisions
+- Architecture planning (ports/adapters)
+- Testing & debugging strategy
+
+**Key Decisions:**
+
+- VS Code extension first (IDE-ready architecture)
+- Multi-AI provider support from day one
+- Security-first approach
+- Portable core (zero UI dependencies)
+
+---
+
+### **Phase 2: Project Setup** ✅
+
+**Duration:** 1 day
+**What We Built:**
+
+- Monorepo structure with Bun
+- Root package.json with workspaces
+- Strict TypeScript configuration
+- Core package structure
+- Development scripts (test, typecheck, lint)
+
+**Technologies Added:**
+
+- Bun (package manager, test runner)
+- TypeScript (strict mode)
+- ESLint & Prettier
+
+---
+
+### **Phase 3: Core Implementation** ✅
+
+**Duration:** 2 days
+**What We Built:**
+
+- Port interfaces (AIProvider, SecurityScanner, FileSystem, Logger)
+- Domain types (CodeIssue, FileNode, WorkflowGraph, etc.)
+- Logger utility with debug modes
+- Result type (Rust-style error handling)
+- ProviderRegistry (swappable adapters)
+- SecurityService (scan orchestration)
+- AutoFixService (apply fixes + revert)
+
+**Architecture Highlights:**
+
+- Zero external dependencies in core
+- All dependencies swappable via ports
+- Type-safe throughout
+
+---
+
+### **Phase 4: Testing** ✅
+
+**Duration:** 1 day
+**What We Built:**
+
+- Test structure (unit, integration, e2e, security)
+- Result utility tests (14 tests)
+- ProviderRegistry tests (2 tests)
+- Test fixtures setup
+
+**Results:**
+
+- 16 tests passing, 0 failing
+- 21 expect() calls
+
+---
+
+### **Phase 5: TypeScript Fixes** ✅
+
+**Duration:** 1 day
+**What We Fixed:**
+
+- Severity enum → string union type
+- LogLevel enum → const object
+- Optional properties with explicit undefined
+- Process.env type declarations
+
+**Results:**
+
+- 0 TypeScript errors
+- Strict mode compliance
+
+---
+
+### **Phase 6: Documentation** ✅
+
+**Duration:** 1 day
+**What We Created:**
+
+- IMPLEMENTATION_PLANS.md (all 3 versions)
+- DEVELOPMENT_LOG.md (complete history)
+- README.md (project overview)
+
+---
+
+### **Phase 7: VS Code Extension Foundation** ✅
+
+**Duration:** 1 day
+**What We Built:**
+
+- Extension package structure
+- VS Code FileSystem adapter
+- Command infrastructure (scan file, scan workspace)
+- Semgrep scanner adapter
+- Vibe-code scanner (AI issue detection)
+- SecurityService class wrapper
+
+**Scanners Implemented:**
+
+1. **Semgrep** - Traditional security vulnerabilities
+2. **Vibe-Code** - AI-specific issues:
+    - Missing imports
+    - Inconsistent naming
+    - Unhandled promises
+    - Deprecated APIs
+
+**Commands Available:**
+
+- `backbrain.scanFile` - Scan current file
+- `backbrain.scanWorkspace` - Scan workspace (placeholder)
+- `backbrain.showSecurityPanel` - Show panel (placeholder)
+
+**Results:**
+
+- Extension activates successfully
+- Scans work and show issue counts
+- All tests still passing (16/16)
+- 0 TypeScript errors
+
+---
+
+## 🎯 Current Status: Phase 7 Complete
+
+**What's Built:**
+
+- ✅ Core business logic (portable, framework-agnostic)
+- ✅ Port/adapter pattern (swappable dependencies)
+- ✅ VS Code extension scaffold
+- ✅ Semgrep scanner (traditional security)
+- ✅ Vibe-code scanner (AI hallucination detection)
+- ✅ File system adapter
+- ✅ Command infrastructure
+- ✅ Testing framework (16 tests passing)
+
+**Tech Stack So Far:**
+
+- Bun (package manager, test runner)
+- TypeScript (strict mode)
+- VS Code Extension API
+- Semgrep (security scanning)
+
+---
+
+## 📅 MVP Timeline: Security-First Launch
+
+### **Phase 8: Severity Panel & Enhanced Detection** ✅ (2 weeks)
+
+**Status:** Complete
+
+- ✅ Webview panel for issues
+- ✅ Activation optimization
+- ✅ Enhanced error handling
+- ✅ Automated Semgrep installation
+- ✅ Vibe rules externalization
+- ✅ React UI for issue list
+- ✅ Click issue → navigate to code
+- ✅ Workspace scanning
+- ✅ Scan progress indicator
+
+---
+
+### **Phase 9: AI Provider Integration** ✅ (2 weeks)
+
+**Status:** Complete
+
+- ✅ Vercel AI SDK installed
+- ✅ Unified AIProvider adapter
+- ✅ 6 providers configured
+- ✅ AI analysis service
+- ✅ "Explain Issue" feature
+- ✅ "Suggest Fix" feature
+- ✅ Provider fallback logic
+- ✅ API key management
+- ✅ Rate limiting
+
+---
+
+### **Phase 10: Auto-Fix & Revert** ✅ (1 week)
+
+**Status:** Complete
+
+- ✅ AutoFixService integrated
+- ✅ Diff preview component
+- ✅ Apply fix logic
+- ✅ Revert logic
+- ✅ Fix history tracking
+- ✅ Batch fix
+
+---
+
+### **Phase 11: Report Generation** ✅ (1 week)
+
+**Status:** Complete
+
+- ✅ ReportService created
+- ✅ Report templates
+- ✅ HTML export
+- ✅ JSON export
+- ✅ Risk score calculation
+- ✅ Compliance mapping
+
+---
+
+### **Phase 12: Testing & Polish** ✅ (1 week)
+
+**Status:** Complete
+
+- ✅ Integration tests
+- ✅ Performance benchmarking
+- ✅ Bundle size optimization
+- ✅ Error handling improvements
+- ✅ Documentation (USER_GUIDE.md, CONTRIBUTING.md)
+- ✅ Error boundaries
+- ✅ Retry logic
+
+---
+
+### **Phase 14: Scan Engine v2 (Advanced Agentic Scanning)** 🔄 (3 weeks)
+
+**Status:** In Progress (90%)
+**Goal:** Implement the next generation scanning engine with deep product understanding and iterative agent loops.
+
+#### Tasks:
+
+- [x] **14.1 Core Infrastructure**
+    - [x] Scan state manager (.backbrain/scan-state.json)
+    - [x] Progress manager (.backbrain/progress.txt)
+    - [ ] Agents.md manager (.backbrain/AGENTS.md)
+- [x] **14.2 Pattern System**
+    - [x] Remote pattern loader with 24h caching
+    - [x] Define pattern types
+- [x] **14.3 Product Understanding**
+    - [x] Product profiler (stack detection)
+    - [x] Threat modeler (checklist generation)
+- [x] **14.4 Context Curator**
+    - [x] Smart context passing with token budgeting
+    - [x] Task partitioner (flow-based groups)
+- [x] **14.5 Ralph Loop Implementation**
+    - [x] Iterative analysis loop
+    - [x] Security analyst agent
+- [ ] **14.6 Static Analysis Integration**
+    - [ ] Joern adapter
+    - [x] Config rules scanner
+- [x] **14.7 Pipeline Integration**
+    - [x] Complete ScanEngineV2 orchestrator
+    - [x] Verification phase (checklist validation)
+- [ ] **14.8 Extension Integration**
+    - [ ] Update scan commands to use V2 engine
+    - [ ] Show V2 progress in side panel
+
+**Technologies Added:**
+
+- **Product Profiler** - Framework & architecture detection
+- **Threat Modeler** - Persona-based security analysis
+- **Ralph Loop** - Iterative learning agent loop
+- **Context Curator** - Advanced RAG context management
+
+---
+
+### **Phase 13: MVP Launch** (1 week)
+
+**Goal:** Ship to VS Code Marketplace
+
+#### Tasks:
+
+- [ ] Create marketplace listing
+- [ ] Record demo video
+- [ ] Write launch blog post
+- [ ] Setup analytics
+- [ ] Setup error reporting
+- [ ] Setup payment system
+- [ ] Launch marketing campaign
+
+#### New Technologies:
+
+- **Stripe** - Payment processing
+- **PostHog** or **Mixpanel** - Analytics
+- **Sentry** - Error tracking
+
+#### Deliverables:
+
+- Live on VS Code Marketplace
+- Payment system working
+- Analytics tracking
+- Error monitoring
+
+---
+
+## 🚀 Post-MVP: Advanced Features
+
+### **Phase 15: Workflow Visualization** (3 weeks)
+
+**Goal:** Visual planning with node-based UI
+
+#### Tasks:
+
+- [ ] Implement workflow graph service
+- [ ] Build workflow canvas (React Flow)
+- [ ] Add node editing
+- [ ] Add edge editing
+- [ ] Convert edits → AI prompts
+- [ ] Implement workflow → code generation
+- [ ] Add workflow templates
+
+#### New Technologies:
+
+- **React Flow** (11+) - Node-based UI library
+- **dagre** - Graph layout algorithm
+- **zustand** - State management
+
+#### Deliverables:
+
+- Workflow canvas working
+- Edit workflow → generate code
+- Workflow templates library
+
+---
+
+### **Phase 16: File Graph Visualization** (3 weeks)
+
+**Goal:** Understand codebase through visual exploration
+
+#### Tasks:
+
+- [ ] Parse codebase to file graph
+- [ ] Build file graph canvas
+- [ ] Show imports/exports as edges
+- [ ] Click node → view/edit code
+- [ ] Highlight dependencies
+- [ ] Add minimap overlay
+- [ ] Implement graph filtering
+
+#### New Technologies:
+
+- **tree-sitter** - Multi-language AST parsing
+- **@typescript-eslint/parser** - TypeScript parsing
+- **@babel/parser** - JavaScript parsing
+
+#### Deliverables:
+
+- File graph visualization
+- Interactive code navigation
+- Dependency highlighting
+- Minimap overlay
+
+---
+
+### **Phase 17: Commenting System** (2 weeks)
+
+**Goal:** Comment on visual elements for AI context
+
+#### Tasks:
+
+- [ ] Add comment UI on nodes
+- [ ] Add comment UI on edges
+- [ ] Add area selection for groups
+- [ ] Implement comment → AI agent
+- [ ] Add comment threads
+- [ ] Add comment resolution
+
+#### New Technologies:
+
+- **tiptap** - Rich text editor for comments
+
+#### Deliverables:
+
+- Comment on nodes/edges/areas
+- AI responds to comments
+- Comment threads
+- Comment resolution
+
+---
+
+### **Phase 18: Learning System** (3 weeks)
+
+**Goal:** Learn codebase through interactive exploration
+
+#### Tasks:
+
+- [ ] Implement explanation nodes
+- [ ] Add inline comment explanations
+- [ ] Build question → explanation flow
+- [ ] Add "apply everywhere" detection
+- [ ] Implement explanation animations
+- [ ] Add explanation history
+
+#### New Technologies:
+
+- **framer-motion** - Animations
+- **react-markdown** - Render explanations
+
+#### Deliverables:
+
+- Explanation nodes working
+- Inline explanations
+- "Apply everywhere" mutations
+- Smooth animations
+
+---
+
+### **Phase 19: Standalone IDE** (6 weeks)
+
+**Goal:** Fork VS Code, become full IDE
+
+#### Tasks:
+
+- [ ] Fork VS Code
+- [ ] Integrate BackBrain core
+- [ ] Replace extension with native integration
+- [ ] Add custom branding
+- [ ] Build installer (Windows, Mac, Linux)
+- [ ] Setup auto-update system
+- [ ] Migrate extension users
+
+#### New Technologies:
+
+- **Electron** - Desktop app framework
+- **electron-builder** - Build installers
+- **electron-updater** - Auto-updates
+
+#### Deliverables:
+
+- Standalone IDE
+- Installers for all platforms
+- Auto-update working
+- Migration path from extension
+
+---
+
+## 🎯 Key Milestones
+
+```
+  ┌─────────────────────────────────────────────────────────────────────────────┐
+  │                         MILESTONE TRACKER                                │
+  ├─────────────────────────────────────────────────────────────────────────────┤
+  │                                                                          │
+  │  ✅ Week 0:  Foundation Complete                                       │
+  │             └─ Core architecture, scanners, extension scaffold        │
+  │                                                                          │
+  │  🎯 Week 2:  Severity Panel Ready                                       │
+  │             └─ Professional issue display, navigation                │
+  │                                                                          │
+  │  🎯 Week 4:  AI Integration Complete                                    │
+  │             └─ 6 providers, issue explanations, suggested fixes     │
+  │                                                                          │
+  │  🎯 Week 6:  Auto-Fix & Reports Working                                  │
+  │             └─ One-click fix, revert, PDF/HTML reports              │
+  │                                                                          │
+  │  🎯 Week 8:  🚀 MVP LAUNCH - VS Code Marketplace                       │
+  │             └─ Payment system, analytics, error tracking            │
+  │                                                                          │
+  │  🎯 Week 10: Scan Engine v2 Implementation                             │
+  │             └─ Product profiling, threat modeling, Ralph loop        │
+  │                                                                          │
+  │  📋 Month 4: Visualization Features                                      │
+  │             └─ Workflow canvas, file graph                          │
+  │                                                                          │
+  │  📋 Month 6: Learning System                                             │
+  │             └─ Explanation nodes, interactive learning              │
+  │                                                                          │
+  │  🚀 Month 8: Standalone IDE                                              │
+  │             └─ Fork VS Code, custom branding, installers            │
+  │                                                                          │
+  └─────────────────────────────────────────────────────────────────────────────┘
+```
+
+---
+
+## 📊 Feature Comparison: MVP vs Full Product
+
+| Feature               | MVP (Phase 8-13)       | Post-MVP (Phase 15-19) |
+| --------------------- | ---------------------- | ---------------------- |
+| **Security Scanning** | ✅ Semgrep + Vibe-code | ✅ + Scan Engine v2    |
+| **AI Analysis**       | ✅ 6 providers         | ✅ + Local LLMs        |
+| **Auto-Fix**          | ✅ One-click           | ✅ + Batch fix         |
+| **Reports**           | ✅ PDF/HTML/JSON       | ✅ + Team dashboards   |
+| **Workflow Viz**      | ❌                     | ✅ Full editor         |
+| **File Graph**        | ❌                     | ✅ Interactive         |
+| **Comments**          | ❌                     | ✅ On all elements     |
+| **Learning**          | ❌                     | ✅ Explanation nodes   |
+| **Standalone IDE**    | ❌                     | ✅ Full IDE            |
+
+---
+
+## 🛠️ Technology Stack Summary
+
+### Core (Already Using)
+
+- **Bun** - Package manager, test runner
+- **TypeScript** - Type-safe development
+- **VS Code Extension API** - Extension framework
+- **Semgrep** - Security scanning
+
+### Phase 8-13 (MVP)
+
+- **React** - UI framework
+- **Vite** - Fast bundler
+- **tree-sitter** - AST parsing
+- **Vercel AI SDK** - Unified AI provider interface
+    - @ai-sdk/openai (GPT-4)
+    - @ai-sdk/anthropic (Claude)
+    - @ai-sdk/google (Gemini)
+    - Custom adapters (Grok, Deepseek, Kimi)
+- **puppeteer** - PDF generation
+- **Stripe** - Payments
+- **PostHog** - Analytics
+- **Sentry** - Error tracking
+
+### Phase 14 (Scan Engine v2)
+
+- **Product Profiler** - Tech stack detection
+- **Threat Modeler** - Checklist generation
+- **Ralph Loop** - Iterative agent coordination
+- **Context Curator** - Token-aware RAG
+
+### Phase 15-19 (Post-MVP)
+
+- **React Flow** - Node-based UI
+- **dagre** - Graph layouts
+- **zustand** - State management
+- **tiptap** - Rich text editor
+- **framer-motion** - Animations
+- **Electron** - Desktop app
+
+---
+
+## 💰 Monetization Strategy
+
+### Free Tier
+
+- 100 scans/month
+- Basic security scanning
+- Community support
+
+### Pro Tier ($10/month)
+
+- Unlimited scans
+- AI-powered analysis (Scan Engine v2)
+- Auto-fix
+- Priority support
+
+### Team Tier ($25/user/month)
+
+- Everything in Pro
+- Team dashboards
+- Custom rules
+- Shared reports
+- SSO
+
+### Enterprise (Custom)
+
+- Everything in Team
+- On-premise deployment
+- Custom integrations
+- Dedicated support
+- SLA
+
+---
+
+## 📈 Success Metrics
+
+### MVP Launch (Phase 13)
+
+- **Week 1:** 100 installs
+- **Month 1:** 500 installs
+- **Month 3:** 2,000 installs
+- **Conversion:** 5% free → paid
+
+### Post-MVP (Phase 19)
+
+- **Month 6:** 10,000 installs
+- **Month 12:** 50,000 installs
+- **Conversion:** 10% free → paid
+- **MRR:** $50,000+
+
+---
+
+## 🎯 Key Milestones
+
+| Milestone                                    | Target Date | Status               |
+| -------------------------------------------- | ----------- | -------------------- |
+| Phase 7: Extension Foundation                | ✅ Complete | Done                 |
+| Phase 8: Severity Panel & Automated Setup    | ✅ Complete | Done                 |
+| Phase 9: AI Integration & Augmented Scanning | ✅ Complete | Done                 |
+| Phase 10: Auto-Fix                           | ✅ Complete | Done                 |
+| Phase 11: Reports                            | ✅ Complete | Done                 |
+| Phase 12: Testing                            | ✅ Complete | Done                 |
+| Phase 13: MVP Launch                         | Week 8      | 🔄 Next              |
+| Phase 14: Scan Engine v2                     | Week 10     | ✅ In Progress (90%) |
+| Phase 15-18: Advanced Features               | Month 4-6   | 📋 Backlog           |
+| Phase 19: Standalone IDE                     | Month 8     | 🚀 Future            |
+
+---
+
+## 🔄 Iteration Strategy
+
+### Weekly Cycle
+
+1. **Monday:** Plan week's tasks
+2. **Tuesday-Thursday:** Build features
+3. **Friday:** Test, document, demo
+4. **Weekend:** User feedback, planning
+
+### Monthly Cycle
+
+1. **Week 1-3:** Build features
+2. **Week 4:** Polish, test, ship
+
+### Quarterly Cycle
+
+1. **Q1:** MVP launch (Phase 8-13)
+2. **Q2:** Scan Engine v2 (Phase 14)
+3. **Q3:** Visualization features (Phase 15-16)
+4. **Q4:** Learning system & Standalone IDE (Phase 17-19)
+
+---
+
+## 🚨 Risk Mitigation
+
+### Technical Risks
+
+| Risk                               | Mitigation                          |
+| ---------------------------------- | ----------------------------------- |
+| Semgrep too slow                   | Cache results, parallel scanning    |
+| AI costs too high                  | Rate limiting, local LLMs option    |
+| Bundle size too large              | Code splitting, lazy loading        |
+| Extension breaks on VS Code update | Pin to stable API, test on Insiders |
+
+### Business Risks
+
+| Risk                 | Mitigation                          |
+| -------------------- | ----------------------------------- |
+| Low adoption         | Focus on marketing, demos           |
+| High churn           | Improve onboarding, add value       |
+| Competition          | Differentiate on AI-specific issues |
+| Pricing too high/low | A/B test, user surveys              |
+
+---
+
+## 🎓 Learning Resources
+
+### For Development
+
+- **VS Code Extension API:** https://code.visualstudio.com/api
+- **React Flow Docs:** https://reactflow.dev/
+- **tree-sitter:** https://tree-sitter.github.io/
+- **Semgrep Rules:** https://semgrep.dev/docs/
+
+### For Business
+
+- **Indie Hackers:** Community for founders
+- **Product Hunt:** Launch platform
+- **Y Combinator Startup School:** Free course
+
+---
+
+## 📝 Notes
+
+### Architecture Principles
+
+1. **Portable Core:** Business logic has zero UI dependencies
+2. **Swappable Adapters:** Easy to change implementations
+3. **Type Safety:** Strict TypeScript everywhere
+4. **Test Coverage:** 80%+ for critical paths
+5. **Performance:** <100ms scans, <5MB bundle
+
+### Development Principles
+
+1. **Ship Fast:** Weekly releases
+2. **User Feedback:** Talk to users daily
+3. **Iterate:** Don't build everything at once
+4. **Measure:** Track metrics religiously
+5. **Document:** Write as you build
+
+### Co-Founder Collaboration
+
+- **Daily Standups:** 15min sync
+- **Weekly Reviews:** Demo + retrospective
+- **Monthly Planning:** Set next month's goals
+- **Quarterly Strategy:** Big picture thinking
+
+---
+
+**Last Updated:** Scan Engine v2 Infrastructure Complete
+**Next Review:** End of Phase 14
+**Owner:** Co-founders

@@ -1,8 +1,16 @@
 // kilocode_change - new file
-import { describe, it, expect, vi } from "vitest"
+import { describe, it, expect, vi, beforeEach } from "vitest"
 import { render, screen, fireEvent } from "@testing-library/react"
 import SecurityChat from "../SecurityChat"
 import type { SecurityIssue } from "../IssueList"
+import { vscode } from "@src/utils/vscode"
+
+// Mock vscode API
+vi.mock("@src/utils/vscode", () => ({
+	vscode: {
+		postMessage: vi.fn(),
+	},
+}))
 
 describe("SecurityChat", () => {
 	const mockIssues: SecurityIssue[] = [
@@ -27,6 +35,10 @@ describe("SecurityChat", () => {
 			line: 78,
 		},
 	]
+
+	beforeEach(() => {
+		vi.clearAllMocks()
+	})
 
 	describe("Empty State", () => {
 		it("should render empty state when no issues selected", () => {
@@ -115,6 +127,14 @@ describe("SecurityChat", () => {
 			fireEvent.click(fixButton)
 
 			expect(onFixSelected).toHaveBeenCalledTimes(1)
+			expect(vscode.postMessage).toHaveBeenCalledWith({
+				type: "newTask",
+				text: expect.stringContaining("I need help fixing the following security issues"),
+			})
+			expect(vscode.postMessage).toHaveBeenCalledWith({
+				type: "newTask",
+				text: expect.stringContaining("SQL Injection in user query"),
+			})
 		})
 
 		it("should call onExplain when Explain button clicked", () => {
@@ -125,6 +145,10 @@ describe("SecurityChat", () => {
 			fireEvent.click(explainButton)
 
 			expect(onExplain).toHaveBeenCalledTimes(1)
+			expect(vscode.postMessage).toHaveBeenCalledWith({
+				type: "newTask",
+				text: expect.stringContaining("Please explain the following security issues in detail"),
+			})
 		})
 
 		it("should call onExport when Export button clicked", () => {
@@ -135,6 +159,11 @@ describe("SecurityChat", () => {
 			fireEvent.click(exportButton)
 
 			expect(onExport).toHaveBeenCalledTimes(1)
+			expect(vscode.postMessage).toHaveBeenCalledWith({
+				type: "exportSecurityIssues",
+				issueIds: ["1", "2"],
+				exportFormat: "kilocode-cli",
+			})
 		})
 
 		it("should update chat input value when typing", () => {
@@ -159,21 +188,20 @@ describe("SecurityChat", () => {
 		})
 
 		it("should send message when Enter key pressed", () => {
-			const consoleSpy = vi.spyOn(console, "log").mockImplementation(() => {})
 			render(<SecurityChat selectedIssues={mockIssues} />)
 
 			const input = screen.getByPlaceholderText(/Ask about the selected security issues/i)
 			fireEvent.change(input, { target: { value: "How do I fix this?" } })
 			fireEvent.keyDown(input, { key: "Enter", shiftKey: false })
 
-			expect(consoleSpy).toHaveBeenCalledWith(
-				"Sending message with context:",
-				expect.objectContaining({
-					message: "How do I fix this?",
-				}),
-			)
-
-			consoleSpy.mockRestore()
+			expect(vscode.postMessage).toHaveBeenCalledWith({
+				type: "newTask",
+				text: expect.stringContaining("How do I fix this?"),
+			})
+			expect(vscode.postMessage).toHaveBeenCalledWith({
+				type: "newTask",
+				text: expect.stringContaining("Security Context:"),
+			})
 		})
 
 		it("should not send message when Shift+Enter pressed", () => {
@@ -211,7 +239,6 @@ describe("SecurityChat", () => {
 
 	describe("Context Building", () => {
 		it("should include selected issues in chat context", () => {
-			const consoleSpy = vi.spyOn(console, "log").mockImplementation(() => {})
 			render(<SecurityChat selectedIssues={mockIssues} />)
 
 			const input = screen.getByPlaceholderText(/Ask about the selected security issues/i)
@@ -220,20 +247,17 @@ describe("SecurityChat", () => {
 			fireEvent.change(input, { target: { value: "Test message" } })
 			fireEvent.click(sendButton)
 
-			expect(consoleSpy).toHaveBeenCalledWith(
-				"Sending message with context:",
-				expect.objectContaining({
-					context: expect.objectContaining({
-						selectedIssues: mockIssues,
-					}),
-				}),
-			)
-
-			consoleSpy.mockRestore()
+			expect(vscode.postMessage).toHaveBeenCalledWith({
+				type: "newTask",
+				text: expect.stringContaining("Test message"),
+			})
+			expect(vscode.postMessage).toHaveBeenCalledWith({
+				type: "newTask",
+				text: expect.stringContaining("SQL Injection in user query"),
+			})
 		})
 
-		it("should include product profile in chat context when provided", () => {
-			const consoleSpy = vi.spyOn(console, "log").mockImplementation(() => {})
+		it("should send newTask message with formatted prompt", () => {
 			const productProfile = {
 				framework: "nextjs",
 				language: "typescript",
@@ -250,16 +274,10 @@ describe("SecurityChat", () => {
 			fireEvent.change(input, { target: { value: "Test message" } })
 			fireEvent.click(sendButton)
 
-			expect(consoleSpy).toHaveBeenCalledWith(
-				"Sending message with context:",
-				expect.objectContaining({
-					context: expect.objectContaining({
-						productProfile,
-					}),
-				}),
-			)
-
-			consoleSpy.mockRestore()
+			expect(vscode.postMessage).toHaveBeenCalledWith({
+				type: "newTask",
+				text: expect.stringContaining("Security Context:"),
+			})
 		})
 	})
 

@@ -28,11 +28,19 @@ vi.mock("fs", () => ({
 describe("ScanStateManager", () => {
 	let manager: ScanStateManager
 	const testWorkspace = "/test/workspace"
-	const stateFilePath = path.join(testWorkspace, ".kiro", "security", "scan-state.json")
+	const stateFilePath = path.join(testWorkspace, ".backbrain", "scan-state.json")
+	const hexaChars = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "a", "b", "c", "d", "e", "f"]
+	const hexaString = (minLength: number, maxLength: number) =>
+		fc.array(fc.constantFrom(...hexaChars), { minLength, maxLength }).map((chars) => chars.join(""))
+	const safeChars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-"
+	const safeKey = fc
+		.array(fc.constantFrom(...safeChars.split("")), { minLength: 1, maxLength: 50 })
+		.map((chars) => chars.join(""))
+		.filter((key) => !["__proto__", "constructor", "prototype"].includes(key))
 
 	beforeEach(() => {
 		manager = new ScanStateManager(testWorkspace)
-		vi.clearAllMocks()
+		vi.resetAllMocks()
 	})
 
 	afterEach(() => {
@@ -501,18 +509,22 @@ describe("ScanStateManager", () => {
 		 *     ∧ scanScope(scan2).deletedFiles = ∅
 		 */
 		it("should return empty scope when no files changed between scans", async () => {
-			fc.assert(
+			await fc.assert(
 				fc.asyncProperty(
-					fc.dictionary(
-						fc.string({ minLength: 1, maxLength: 20 }),
-						fc.hexaString({ minLength: 8, maxLength: 40 }),
-					),
+					fc.dictionary(safeKey, hexaString(8, 40)),
 					fc.integer({ min: 1000000000, max: 9999999999 }),
 					async (fileHashes: Record<string, string>, timestamp: number) => {
+						const normalizedFileHashes = Object.fromEntries(
+							Object.entries(fileHashes).map(([name, hash]) => [
+								name.endsWith(".ts") ? name : `${name}.ts`,
+								hash,
+							]),
+						)
+
 						// Setup: Create a state with some files
 						const state = {
 							lastScanTimestamp: timestamp,
-							fileHashes,
+							fileHashes: normalizedFileHashes,
 							findings: {},
 						}
 
@@ -520,8 +532,8 @@ describe("ScanStateManager", () => {
 						vi.mocked(fs.readFile).mockResolvedValue(JSON.stringify(state))
 
 						// Mock file system to return the same files
-						const files = Object.keys(fileHashes).map((name) => ({
-							name: name.endsWith(".ts") ? name : `${name}.ts`,
+						const files = Object.keys(normalizedFileHashes).map((name) => ({
+							name,
 							isDirectory: () => false,
 							isFile: () => true,
 						}))
@@ -530,8 +542,8 @@ describe("ScanStateManager", () => {
 						// Mock git to return the same hashes
 						const { exec } = await import("child_process")
 						vi.mocked(exec).mockImplementation((cmd: any, options: any, callback: any) => {
-							const fileName = Object.keys(fileHashes).find((f) => cmd.includes(f))
-							const hash = fileName ? fileHashes[fileName] : "defaulthash"
+							const fileName = Object.keys(normalizedFileHashes).find((f) => cmd.includes(f))
+							const hash = fileName ? normalizedFileHashes[fileName] : "defaulthash"
 							callback(null, { stdout: `${hash}\n`, stderr: "" })
 							return {} as any
 						})
@@ -549,35 +561,32 @@ describe("ScanStateManager", () => {
 		})
 
 		it("should detect all new files when starting from empty state", async () => {
-			fc.assert(
-				fc.asyncProperty(
-					fc.array(fc.string({ minLength: 1, maxLength: 20 }), { minLength: 1, maxLength: 10 }),
-					async (fileNames: string[]) => {
-						// Setup: Empty state
-						vi.mocked(fs.access).mockRejectedValue(new Error("File not found"))
+			await fc.assert(
+				fc.asyncProperty(fc.array(safeKey, { minLength: 1, maxLength: 10 }), async (fileNames: string[]) => {
+					// Setup: Empty state
+					vi.mocked(fs.access).mockRejectedValue(new Error("File not found"))
 
-						// Mock file system to return files
-						const files = fileNames.map((name) => ({
-							name: name.endsWith(".ts") ? name : `${name}.ts`,
-							isDirectory: () => false,
-							isFile: () => true,
-						}))
-						vi.mocked(fs.readdir).mockResolvedValue(files as any)
+					// Mock file system to return files
+					const files = fileNames.map((name) => ({
+						name: name.endsWith(".ts") ? name : `${name}.ts`,
+						isDirectory: () => false,
+						isFile: () => true,
+					}))
+					vi.mocked(fs.readdir).mockResolvedValue(files as any)
 
-						const { exec } = await import("child_process")
-						vi.mocked(exec).mockImplementation((cmd: any, options: any, callback: any) => {
-							callback(null, { stdout: "newhash\n", stderr: "" })
-							return {} as any
-						})
+					const { exec } = await import("child_process")
+					vi.mocked(exec).mockImplementation((cmd: any, options: any, callback: any) => {
+						callback(null, { stdout: "newhash\n", stderr: "" })
+						return {} as any
+					})
 
-						const scope = await manager.computeScanScope(false)
+					const scope = await manager.computeScanScope(false)
 
-						// Property: All files should be detected as new
-						expect(scope.newFiles.length).toBeGreaterThan(0)
-						expect(scope.changedFiles).toEqual([])
-						expect(scope.deletedFiles).toEqual([])
-					},
-				),
+					// Property: All files should be detected as new
+					expect(scope.newFiles.length).toBeGreaterThan(0)
+					expect(scope.changedFiles).toEqual([])
+					expect(scope.deletedFiles).toEqual([])
+				}),
 				{ numRuns: 10 },
 			)
 		})
@@ -593,24 +602,21 @@ describe("ScanStateManager", () => {
 		 *   save(state) ⇒ load() = state
 		 */
 		it("should save and load state identically", async () => {
-			fc.assert(
+			await fc.assert(
 				fc.asyncProperty(
 					fc.record({
 						lastScanTimestamp: fc.integer({ min: 0, max: 9999999999 }),
-						fileHashes: fc.dictionary(
-							fc.string({ minLength: 1, maxLength: 50 }),
-							fc.hexaString({ minLength: 8, maxLength: 40 }),
-						),
+						fileHashes: fc.dictionary(safeKey, hexaString(8, 40)),
 						findings: fc.dictionary(
-							fc.string({ minLength: 1, maxLength: 50 }),
+							safeKey,
 							fc.array(
 								fc.record({
-									id: fc.string({ minLength: 1, maxLength: 20 }),
+									id: safeKey,
 									severity: fc.constantFrom("critical", "high", "medium", "low"),
-									type: fc.string({ minLength: 1, maxLength: 30 }),
-									title: fc.string({ minLength: 1, maxLength: 50 }),
+									type: safeKey,
+									title: safeKey,
 									description: fc.string({ minLength: 1, maxLength: 100 }),
-									file: fc.string({ minLength: 1, maxLength: 50 }),
+									file: safeKey,
 									line: fc.integer({ min: 1, max: 10000 }),
 								}),
 								{ maxLength: 5 },
@@ -698,11 +704,16 @@ describe("ScanStateManager", () => {
 		})
 
 		it("should preserve product profile through save/load cycle", async () => {
-			fc.assert(
+			await fc.assert(
 				fc.asyncProperty(
 					fc.record({
 						language: fc.constantFrom("typescript", "javascript", "python", "go", "rust"),
-						framework: fc.option(fc.constantFrom("nextjs", "express", "nestjs", "react", "vue", "angular")),
+						framework: fc.option(
+							fc.constantFrom("nextjs", "express", "nestjs", "react", "vue", "angular"),
+							{
+								nil: undefined,
+							},
+						),
 						features: fc.array(fc.string({ minLength: 1, maxLength: 20 }), { maxLength: 5 }),
 					}),
 					async (profile: { language: string; framework?: string; features: string[] }) => {

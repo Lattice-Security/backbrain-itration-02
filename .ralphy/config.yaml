@@ -1,0 +1,59 @@
+# Ralphy CLI Configuration
+# =========================
+# If you have access to Claude Code or the Ralphy CLI, use this config.
+
+# Agent settings
+agent:
+    model: "claude-sonnet-4-20250514" # or your preferred model
+    max_tokens: 8192
+    temperature: 0.7
+
+# Paths
+paths:
+    prd: "./prd.yaml"
+    agents_md: "./AGENTS.md"
+    progress: "./progress.txt"
+    prompts: "./prompts"
+    output: "./.ralphy/output"
+
+# Context curation settings
+context:
+    max_tokens: 8000
+    always_include:
+        - "AGENTS.md" # Codebase patterns
+        - "progress.txt" # Prior learnings (tail)
+    selective_include:
+        - "todo/scanner-architecture.md"
+        - "todo/PRD.md"
+
+# Execution mode
+execution:
+    # "auto" = run all tasks sequentially
+    # "interactive" = pause after each task for review
+    # "single" = run only the specified task
+    mode: "interactive"
+
+    # Which task to start from (if mode is "auto" or "interactive")
+    start_task: "2.1"
+
+    # Max iterations per task (prevents infinite loops)
+    max_iterations: 5
+
+    # Pause conditions
+    pause_on:
+        - "error"
+        - "user_input_required"
+        - "task_complete"
+
+# Logging
+logging:
+    level: "info" # debug, info, warn, error
+    append_to_progress: true
+    create_session_log: true
+
+# Hooks (run before/after tasks)
+hooks:
+    pre_task:
+        - "echo 'Starting task...'"
+    post_task:
+        - "git add -A" # Optional: auto-stage changes

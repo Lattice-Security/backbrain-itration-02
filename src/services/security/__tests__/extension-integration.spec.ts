@@ -9,6 +9,7 @@ vi.mock("vscode", () => ({
 	window: {
 		showErrorMessage: vi.fn(),
 		showInformationMessage: vi.fn(),
+		showWarningMessage: vi.fn().mockResolvedValue("Scan without AI"),
 		showTextDocument: vi.fn(),
 	},
 	workspace: {
@@ -34,6 +35,9 @@ vi.mock("vscode", () => ({
 		InCenter: 1,
 	},
 	ExtensionContext: vi.fn(),
+	commands: {
+		executeCommand: vi.fn().mockResolvedValue(undefined),
+	},
 }))
 
 // Mock ScanOrchestrator
@@ -219,6 +223,7 @@ describe("SecurityService Extension Integration", () => {
 
 		it("should return error when no workspace is open", async () => {
 			// Create service without workspace
+			const originalFolders = (vscode.workspace as any).workspaceFolders
 			;(vscode.workspace as any).workspaceFolders = undefined
 			const serviceWithoutWorkspace = new SecurityService(mockContext)
 
@@ -229,6 +234,9 @@ describe("SecurityService Extension Integration", () => {
 
 			expect(response?.type).toBe("securityScanError")
 			expect((response as any).error).toContain("No workspace")
+
+			// Restore workspace folders for subsequent tests
+			;(vscode.workspace as any).workspaceFolders = originalFolders
 		})
 
 		it("should handle navigation to non-existent issue", async () => {

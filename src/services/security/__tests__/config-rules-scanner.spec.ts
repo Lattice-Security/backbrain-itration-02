@@ -12,9 +12,10 @@ import * as fs from "fs/promises"
 
 describe("ConfigRulesScanner", () => {
 	let scanner: ConfigRulesScanner
+	const workspacePath = "/test/workspace"
 
 	beforeEach(() => {
-		scanner = new ConfigRulesScanner()
+		scanner = new ConfigRulesScanner(workspacePath)
 		vi.clearAllMocks()
 	})
 

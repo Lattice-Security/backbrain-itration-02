@@ -1,6 +1,6 @@
 // kilocode_change - new file
 import { describe, it, expect, beforeEach, vi } from "vitest"
-import type { WebviewMessage } from "@roo-code/types"
+import type { WebviewMessage, ExtensionMessage } from "@roo-code/types"
 import type { ClineProvider } from "../ClineProvider"
 import { SecurityService } from "../../../services/security/security-service"
 
@@ -34,7 +34,7 @@ describe("webviewMessageHandler - Security Integration", () => {
 				fullScan: false,
 			}
 
-			const expectedResponse: WebviewMessage = {
+			const expectedResponse: ExtensionMessage = {
 				type: "securityScanComplete",
 				scanResult: {
 					issues: [],
@@ -62,7 +62,7 @@ describe("webviewMessageHandler - Security Integration", () => {
 				fullScan: true,
 			}
 
-			const expectedResponse: WebviewMessage = {
+			const expectedResponse: ExtensionMessage = {
 				type: "securityScanComplete",
 				scanResult: {
 					issues: [],
@@ -89,7 +89,7 @@ describe("webviewMessageHandler - Security Integration", () => {
 				fullScan: false,
 			}
 
-			const errorResponse: WebviewMessage = {
+			const errorResponse: ExtensionMessage = {
 				type: "securityScanError",
 				error: "A scan is already in progress",
 			}
@@ -112,7 +112,7 @@ describe("webviewMessageHandler - Security Integration", () => {
 				type: "getSecurityIssues",
 			}
 
-			const expectedResponse: WebviewMessage = {
+			const expectedResponse: ExtensionMessage = {
 				type: "securityIssuesResponse",
 				securityIssues: [
 					{
@@ -164,7 +164,7 @@ describe("webviewMessageHandler - Security Integration", () => {
 				exportFormat: "cursor",
 			}
 
-			const expectedResponse: WebviewMessage = {
+			const expectedResponse: ExtensionMessage = {
 				type: "securityIssuesResponse",
 				text: "Export to cursor not yet implemented",
 			}
@@ -190,7 +190,7 @@ describe("webviewMessageHandler - Security Integration", () => {
 					exportFormat: format,
 				}
 
-				const expectedResponse: WebviewMessage = {
+				const expectedResponse: ExtensionMessage = {
 					type: "securityIssuesResponse",
 					text: `Export to ${format} not yet implemented`,
 				}
@@ -228,7 +228,7 @@ describe("webviewMessageHandler - Security Integration", () => {
 				issueId: "non-existent",
 			}
 
-			const errorResponse: WebviewMessage = {
+			const errorResponse: ExtensionMessage = {
 				type: "securityScanError",
 				error: "Issue non-existent not found",
 			}
@@ -270,7 +270,7 @@ describe("webviewMessageHandler - Security Integration", () => {
 				fullScan: false,
 			}
 
-			const scanResponse: WebviewMessage = {
+			const scanResponse: ExtensionMessage = {
 				type: "securityScanComplete",
 				scanResult: {
 					issues: [
@@ -305,7 +305,7 @@ describe("webviewMessageHandler - Security Integration", () => {
 				type: "getSecurityIssues",
 			}
 
-			const issuesResponse: WebviewMessage = {
+			const issuesResponse: ExtensionMessage = {
 				type: "securityIssuesResponse",
 				securityIssues: scanResponse.scanResult!.issues,
 			}
@@ -348,7 +348,7 @@ describe("webviewMessageHandler - Security Integration", () => {
 		})
 
 		it("should handle clipboard copy success notification", async () => {
-			const successMessage: WebviewMessage = {
+			const successMessage: ExtensionMessage = {
 				type: "securityClipboardCopySuccess",
 				format: "cursor",
 				detectedIde: {
@@ -364,7 +364,7 @@ describe("webviewMessageHandler - Security Integration", () => {
 		})
 
 		it("should handle clipboard copy error notification", async () => {
-			const errorMessage: WebviewMessage = {
+			const errorMessage: ExtensionMessage = {
 				type: "securityClipboardCopyError",
 				error: "Failed to copy to clipboard",
 				format: "cursor",
@@ -400,7 +400,7 @@ describe("webviewMessageHandler - Security Integration", () => {
 		})
 
 		it("should handle scan progress messages", async () => {
-			const progressMessage: WebviewMessage = {
+			const progressMessage: ExtensionMessage = {
 				type: "securityScanProgress",
 				scanProgress: {
 					phase: "change-detection",

@@ -2,6 +2,7 @@
 import React, { useState, useCallback, useMemo } from "react"
 import { X } from "lucide-react"
 import type { SecurityIssue } from "./IssueList"
+import { vscode } from "@src/utils/vscode"
 
 /**
  * SecurityChatContext - Context information passed to the chat
@@ -81,21 +82,54 @@ const SecurityChat: React.FC<SecurityChatProps> = ({
 			return
 		}
 
-		// TODO: Send message to extension with security context
-		console.log("Sending message with context:", {
-			message: chatInput,
-			context: chatContext,
+		// Format security context
+		const issuesContext = selectedIssues.map((issue) => `- ${issue.title} (${issue.file}:${issue.line})`).join("\n")
+
+		const contextualPrompt = `${chatInput}
+
+**Security Context:**
+${issuesContext}`
+
+		vscode.postMessage({
+			type: "newTask",
+			text: contextualPrompt,
 		})
 
 		// Clear input
 		setChatInput("")
-	}, [chatInput, chatContext])
+	}, [chatInput, selectedIssues])
 
 	// Handle action buttons
 	const handleFixSelected = useCallback(() => {
 		if (selectedIssues.length === 0) {
 			return
 		}
+
+		// Format issues for AI context
+		const issuesContext = selectedIssues
+			.map(
+				(issue) =>
+					`### ${issue.severity.toUpperCase()}: ${issue.title}
+**File:** ${issue.file}:${issue.line}
+**Type:** ${issue.type}
+**CWE:** ${issue.cwe}
+**Description:** ${issue.description}
+**Suggestion:** ${issue.fixSuggestion || "No suggestion available"}`,
+			)
+			.join("\n\n")
+
+		const prompt = `I need help fixing the following security issues:
+
+${issuesContext}
+
+Please analyze these issues and provide fixes for each one.`
+
+		// Send to main chat
+		vscode.postMessage({
+			type: "newTask",
+			text: prompt,
+		})
+
 		onFixSelected?.()
 	}, [selectedIssues, onFixSelected])
 
@@ -103,6 +137,26 @@ const SecurityChat: React.FC<SecurityChatProps> = ({
 		if (selectedIssues.length === 0) {
 			return
 		}
+
+		const issuesContext = selectedIssues
+			.map((issue) => `- **${issue.title}** (${issue.type}, ${issue.cwe}) in ${issue.file}:${issue.line}`)
+			.join("\n")
+
+		const prompt = `Please explain the following security issues in detail:
+
+${issuesContext}
+
+For each issue, explain:
+1. What the vulnerability is
+2. Why it's dangerous
+3. How it could be exploited
+4. Best practices to prevent it`
+
+		vscode.postMessage({
+			type: "newTask",
+			text: prompt,
+		})
+
 		onExplain?.()
 	}, [selectedIssues, onExplain])
 
@@ -110,6 +164,13 @@ const SecurityChat: React.FC<SecurityChatProps> = ({
 		if (selectedIssues.length === 0) {
 			return
 		}
+
+		vscode.postMessage({
+			type: "exportSecurityIssues",
+			issueIds: selectedIssues.map((i) => i.id),
+			exportFormat: "kilocode-cli",
+		})
+
 		onExport?.()
 	}, [selectedIssues, onExport])
 
@@ -202,10 +263,16 @@ const SecurityChat: React.FC<SecurityChatProps> = ({
 							</ul>
 						</div>
 
-						{/* TODO: Integrate with existing chat infrastructure */}
-						{/* This will be replaced with actual ChatView component */}
-						<div className="text-xs text-vscode-descriptionForeground italic">
-							Chat messages will appear here...
+						{/* Note about main chat integration */}
+						<div className="text-xs text-vscode-descriptionForeground italic p-3 bg-vscode-editor-background border border-vscode-panel-border rounded">
+							<p className="mb-2">
+								💡 <strong>Tip:</strong> Use the action buttons above or send a message to interact with
+								the AI assistant about these security issues.
+							</p>
+							<p>
+								Messages will open in the main chat view with full security context automatically
+								included.
+							</p>
 						</div>
 					</div>
 				)}

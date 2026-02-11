@@ -259,6 +259,9 @@ export interface ExtensionMessage {
 		| "skillsData"
 		| "askReviewScope" // kilocode_change: Review mode scope selection
 		| "securityScanProgress" // kilocode_change: Security scan progress updates
+		| "securityScanComplete" // kilocode_change: Security scan completed
+		| "securityScanError" // kilocode_change: Security scan error
+		| "securityIssuesResponse" // kilocode_change: Response with security issues
 		| "securityClipboardCopySuccess" // kilocode_change: Clipboard copy success notification
 		| "securityClipboardCopyError" // kilocode_change: Clipboard copy error notification
 	text?: string
@@ -362,6 +365,37 @@ export interface ExtensionMessage {
 		progress: number
 		message: string
 	}
+	scanResult?: {
+		// kilocode_change: Security scan complete result
+		issues: Array<{
+			id: string
+			severity: "critical" | "high" | "medium" | "low"
+			type: string
+			title: string
+			description: string
+			file: string
+			line: number
+			column?: number
+			cwe?: string
+			fixSuggestion?: string
+		}>
+		duration: number
+		filesScanned: number
+		timestamp: number
+	}
+	securityIssues?: Array<{
+		// kilocode_change: Security issues in response
+		id: string
+		severity: "critical" | "high" | "medium" | "low"
+		type: string
+		title: string
+		description: string
+		file: string
+		line: number
+		column?: number
+		cwe?: string
+		fixSuggestion?: string
+	}>
 	mcpMarketplaceCatalog?: McpMarketplaceCatalog // kilocode_change
 	mcpDownloadDetails?: McpDownloadResponse // kilocode_change
 	notificationOptions?: {
@@ -1137,7 +1171,7 @@ export interface WebviewMessage {
 		timestamp: number
 	} // For securityScanComplete
 	issueIds?: string[] // For selectSecurityIssues, exportSecurityIssues
-	exportFormat?: "cursor" | "antigravity" | "windsurf" | "cline" | "roo-code" | "kilocode-cli" // For exportSecurityIssues
+	exportFormat?: "cursor" | "antigravity" | "windsurf" | "cline" | "roo-code" | "kilocode-cli" | "plain" // For exportSecurityIssues
 	issueId?: string // For navigateToSecurityIssue
 	error?: string // For securityScanError
 	// kilocode_change end: Security scanning

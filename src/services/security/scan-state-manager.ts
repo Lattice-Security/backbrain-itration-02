@@ -21,10 +21,12 @@ const execAsync = promisify(exec)
 export class ScanStateManager {
 	private workspacePath: string
 	private stateFilePath: string
+	private legacyStateFilePath: string
 
 	constructor(workspacePath: string) {
 		this.workspacePath = workspacePath
-		this.stateFilePath = path.join(workspacePath, ".kiro", "security", "scan-state.json")
+		this.stateFilePath = path.join(workspacePath, ".backbrain", "scan-state.json")
+		this.legacyStateFilePath = path.join(workspacePath, ".kiro", "security", "scan-state.json")
 	}
 
 	/**
@@ -33,17 +35,18 @@ export class ScanStateManager {
 	 */
 	async load(): Promise<ScanState> {
 		try {
-			await fs.access(this.stateFilePath)
-			const content = await fs.readFile(this.stateFilePath, "utf8")
+			const resolvedPath = await this.resolveStateFilePath()
+			await fs.access(resolvedPath)
+			const content = await fs.readFile(resolvedPath, "utf8")
 			const data = JSON.parse(content)
 
 			// Convert fileHashes from object to Map
-			const fileHashes = new Map<string, string>(Object.entries(data.fileHashes || {}))
+			const fileHashes = new Map<string, string>(this.getSafeEntries(data.fileHashes))
 
 			// Convert findings from object to Map
 			const findings = new Map<string, SecurityIssue[]>()
 			if (data.findings) {
-				for (const [file, issues] of Object.entries(data.findings)) {
+				for (const [file, issues] of this.getSafeEntries(data.findings)) {
 					findings.set(file, issues as SecurityIssue[])
 				}
 			}
@@ -64,6 +67,16 @@ export class ScanStateManager {
 		}
 	}
 
+	private getSafeEntries(value: unknown): Array<[string, any]> {
+		if (!value || typeof value !== "object") {
+			return []
+		}
+
+		return Object.entries(value as Record<string, any>).filter(
+			([key]) => key !== "__proto__" && key !== "constructor" && key !== "prototype",
+		)
+	}
+
 	/**
 	 * Saves scan state to disk
 	 * @param state The scan state to save
@@ -75,10 +88,20 @@ export class ScanStateManager {
 			await fs.mkdir(dir, { recursive: true })
 
 			// Convert Maps to objects for JSON serialization
+			const fileHashesObject: Record<string, string> = Object.create(null)
+			for (const [file, hash] of state.fileHashes) {
+				fileHashesObject[file] = hash
+			}
+
+			const findingsObject: Record<string, SecurityIssue[]> = Object.create(null)
+			for (const [file, issues] of state.findings) {
+				findingsObject[file] = issues
+			}
+
 			const data = {
 				lastScanTimestamp: state.lastScanTimestamp,
-				fileHashes: Object.fromEntries(state.fileHashes),
-				findings: Object.fromEntries(state.findings),
+				fileHashes: fileHashesObject,
+				findings: findingsObject,
 				productProfile: state.productProfile,
 			}
 
@@ -86,6 +109,33 @@ export class ScanStateManager {
 		} catch (error) {
 			console.error("Error saving scan state:", error)
 			throw new Error(`Failed to save scan state: ${error instanceof Error ? error.message : String(error)}`)
+		}
+	}
+
+	private async resolveStateFilePath(): Promise<string> {
+		const primaryExists = await this.fileExists(this.stateFilePath)
+		if (primaryExists) {
+			return this.stateFilePath
+		}
+
+		const legacyExists = await this.fileExists(this.legacyStateFilePath)
+		if (legacyExists) {
+			return this.legacyStateFilePath
+		}
+
+		return this.stateFilePath
+	}
+
+	private async fileExists(filePath: string): Promise<boolean> {
+		try {
+			await fs.access(filePath)
+			return true
+		} catch (error) {
+			if (error instanceof Error && "code" in error && (error as NodeJS.ErrnoException).code === "ENOENT") {
+				return false
+			}
+			console.warn(`[ScanStateManager] Could not access ${filePath}:`, error)
+			return false
 		}
 	}
 
@@ -181,6 +231,7 @@ export class ScanStateManager {
 		const excludePatterns = [
 			"node_modules",
 			".git",
+			".backbrain",
 			".kiro",
 			".ralphy",
 			"dist",
@@ -307,10 +358,6 @@ export class ScanStateManager {
 
 		// Check each file for imports of modified files
 		for (const file of allFiles) {
-			if (modifiedFiles.includes(file)) {
-				continue // Skip the modified files themselves
-			}
-
 			try {
 				const absolutePath = path.join(this.workspacePath, file)
 				const content = await fs.readFile(absolutePath, "utf8")

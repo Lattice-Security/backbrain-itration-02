@@ -63,6 +63,8 @@ export interface ScanOptions {
 	fullScan: boolean
 	skipStatic?: boolean
 	skipAI?: boolean
+	autoInstallTools?: boolean
+	installJoern?: boolean
 }
 
 export type ExportFormat = "cursor" | "antigravity" | "windsurf" | "cline" | "roo-code" | "kilocode-cli" | "plain"

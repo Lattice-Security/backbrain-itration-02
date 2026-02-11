@@ -300,6 +300,7 @@ const SettingsView = forwardRef<SettingsViewRef, SettingsViewProps>((props, ref)
 
 	// kilocode_change start
 	const isLoadingProfileForEditing = useRef(false)
+	const lastExtensionStateRef = useRef(extensionState)
 
 	useEffect(() => {
 		const handleMessage = (event: MessageEvent) => {
@@ -338,6 +339,7 @@ const SettingsView = forwardRef<SettingsViewRef, SettingsViewProps>((props, ref)
 	}, [kilocodeToken, openRouterApiKey, glamaApiKey, requestyApiKey])
 
 	useEffect(() => {
+		const extensionStateChanged = lastExtensionStateRef.current !== extensionState
 		// Only update if we're not already detecting changes
 		// This prevents overwriting user changes that haven't been saved yet
 		// Also skip if we're loading a profile for editing
@@ -352,11 +354,19 @@ const SettingsView = forwardRef<SettingsViewRef, SettingsViewProps>((props, ref)
 					...prevState,
 					...restOfExtensionState,
 				}))
-			} else {
-				// When editing the active profile, sync everything including apiConfiguration
+			} else if (extensionStateChanged) {
+				// When the active profile changes in extension state, sync everything including apiConfiguration
 				setCachedState(extensionState)
+			} else {
+				// When the extension state hasn't changed (e.g., we just saved), avoid clobbering apiConfiguration
+				const { apiConfiguration: _, ...restOfExtensionState } = extensionState
+				setCachedState((prevState) => ({
+					...prevState,
+					...restOfExtensionState,
+				}))
 			}
 		}
+		lastExtensionStateRef.current = extensionState
 	}, [extensionState, isChangeDetected, editingApiConfigName, currentApiConfigName])
 	// kilocode_change end
 
@@ -642,18 +652,12 @@ const SettingsView = forwardRef<SettingsViewRef, SettingsViewProps>((props, ref)
 			vscode.postMessage({ type: "debugSetting", bool: cachedState.debug })
 
 			// kilocode_change: After saving, sync cachedState to extensionState without clobbering
-			// the editing profile's apiConfiguration when editing a non-active profile.
-			if (editingApiConfigName !== currentApiConfigName) {
-				// Only sync non-apiConfiguration fields from extensionState
-				const { apiConfiguration: _, ...restOfExtensionState } = extensionState
-				setCachedState((prevState) => ({
-					...prevState,
-					...restOfExtensionState,
-				}))
-			} else {
-				// When editing the active profile, sync everything including apiConfiguration
-				setCachedState((prevState) => ({ ...prevState, ...extensionState }))
-			}
+			// the editing profile's apiConfiguration. Extension state may lag the just-saved values.
+			const { apiConfiguration: _, ...restOfExtensionState } = extensionState
+			setCachedState((prevState) => ({
+				...prevState,
+				...restOfExtensionState,
+			}))
 			// kilocode_change end
 			setChangeDetected(false)
 		}

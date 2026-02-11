@@ -162,8 +162,27 @@ type WebviewMessage =
 	| { type: "securityScanComplete"; issues: SecurityIssue[] }
 	| { type: "selectSecurityIssues"; issueIds: string[] }
 	| { type: "exportSecurityIssues"; format: ExportFormat; issueIds: string[] }
+	| { type: "copyToClipboard"; content: string; format: ExportFormat }
+	| { type: "clipboardCopySuccess"; format: ExportFormat }
+	| { type: "clipboardCopyError"; error: string }
 	| { type: "navigateToIssue"; file: string; line: number }
 // ... existing message types
+```
+
+**Message Flow for Clipboard Operations**:
+
+```
+User clicks "Copy for Cursor" button in IssueList
+    ↓
+Webview sends { type: 'copyToClipboard', content, format: 'cursor' }
+    ↓
+Extension calls IdeExportService.copyToClipboard()
+    ↓
+Content copied to clipboard via vscode.env.clipboard.writeText()
+    ↓
+Extension sends { type: 'clipboardCopySuccess', format: 'cursor' }
+    ↓
+Webview shows success notification
 ```
 
 ### 2.2 Service Layer (Extension)
@@ -503,41 +522,91 @@ class SecurityAnalyst {
 
 **File**: `src/services/security/ide-export.ts`
 
-**Purpose**: Format security findings for external IDEs
+**Purpose**: Format security findings for external IDEs and provide clipboard integration
 
 **Design**:
 
-- Multiple export formats
+- Multiple export formats (Cursor, Cline, plain text)
 - Includes full context (issue details, code snippets, fix suggestions)
 - Sanitizes sensitive information
+- Clipboard integration with VS Code API
+- Auto-detection of external IDEs
+- User preference storage for format selection
 
 **Interface**:
 
 ```typescript
-type ExportFormat = "cursor" | "antigravity" | "windsurf" | "cline" | "roo-code" | "kilocode-cli"
+type ExportFormat = "cursor" | "antigravity" | "windsurf" | "cline" | "roo-code" | "kilocode-cli" | "plain"
 
 interface ExportOptions {
-	format: ExportFormat
-	issues: SecurityIssue[]
-	includeContext: boolean
-	includeFixSuggestions: boolean
+	includeContext?: boolean
+	includeCodeSnippet?: boolean
+	format?: ExportFormat
 }
 
-class IDEExportService {
-	async export(options: ExportOptions): Promise<string>
+interface IdeExportFormats {
+	cursor: string // Markdown prompt for Cursor/Antigravity/Windsurf
+	cline: string // JSON for Cline/Roo Code/Kilo Code
+	plain: string // Plain text for clipboard
+}
 
-	private formatForCursor(issues: SecurityIssue[]): string
-	private formatForCline(issues: SecurityIssue[]): string
-	private formatForCLI(issues: SecurityIssue[]): string
+class IdeExportService {
+	// Format methods for different request types
+	formatExplanation(issue: SecurityIssue, options?: ExportOptions): IdeExportFormats
+	formatFixRequest(issue: SecurityIssue, options?: ExportOptions): IdeExportFormats
+	formatBatchFix(issues: SecurityIssue[], options?: ExportOptions): IdeExportFormats
 
-	async copyToClipboard(content: string): Promise<void>
+	// Get content for specific format
+	getExportContent(formats: IdeExportFormats, format: ExportFormat): string
+
+	// Clipboard integration
+	async copyToClipboard(content: string, format: ExportFormat): Promise<void>
+	private async showCopyNotification(format: ExportFormat): Promise<void>
+	private detectExternalIDE(): ExportFormat | null
+	private async getPreferredFormat(): Promise<ExportFormat>
+	private async setPreferredFormat(format: ExportFormat): Promise<void>
+}
+```
+
+**Clipboard Integration Details**:
+
+```typescript
+// Auto-detect external IDE from environment
+private detectExternalIDE(): ExportFormat | null {
+  // Check for Cursor
+  if (process.env.CURSOR_PATH) return 'cursor'
+
+  // Check for Windsurf
+  if (process.env.WINDSURF_PATH) return 'windsurf'
+
+  // Check for Cline config
+  if (fs.existsSync(path.join(os.homedir(), '.cline'))) return 'cline'
+
+  return null
+}
+
+// Copy with notification and action buttons
+async copyToClipboard(content: string, format: ExportFormat): Promise<void> {
+  await vscode.env.clipboard.writeText(content)
+
+  const action = await vscode.window.showInformationMessage(
+    `Copied to clipboard (${format} format)`,
+    'View Preview',
+    'Change Format'
+  )
+
+  if (action === 'View Preview') {
+    this.showPreview(content)
+  } else if (action === 'Change Format') {
+    this.promptFormatSelection()
+  }
 }
 ```
 
 **Export Format Examples**:
 
 ```markdown
-# Cursor/Windsurf Format
+# Cursor/Windsurf Format (Markdown)
 
 ## Security Issues Found
 
@@ -550,6 +619,31 @@ class IDEExportService {
 **Description**: User input directly concatenated into SQL query...
 
 **Fix Suggestion**: Use parameterized queries...
+```
+
+```json
+// Cline/Roo Code Format (JSON)
+{
+	"task": "fix_security_issue",
+	"context": {
+		"issue": {
+			"id": "sec-001",
+			"severity": "critical",
+			"type": "sql-injection",
+			"title": "SQL Injection in user-service.ts",
+			"description": "User input directly concatenated...",
+			"file": "src/services/user-service.ts",
+			"line": 45,
+			"cwe": "CWE-89",
+			"fixSuggestion": "Use parameterized queries..."
+		},
+		"instructions": [
+			"Fix the security issue",
+			"Verify the fix doesn't break functionality",
+			"Add tests if appropriate"
+		]
+	}
+}
 ```
 
 **Validates**: Requirements US-5 (External IDE Export)

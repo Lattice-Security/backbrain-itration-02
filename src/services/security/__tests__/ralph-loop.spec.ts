@@ -4,7 +4,6 @@ import { RalphLoop, RalphLoopOptions } from "../ralph-loop"
 import { ContextCurator, CuratedContext } from "../context-curator"
 import { AnalysisTask, SecurityIssue } from "../types"
 import { EventEmitter } from "events"
-import type { ChildProcess } from "child_process"
 
 // Mock modules
 vi.mock("fs/promises", () => ({
@@ -19,7 +18,8 @@ vi.mock("child_process", () => ({
 
 describe("RalphLoop", () => {
 	let mockContextCurator: ContextCurator
-	let mockAgent: EventEmitter & Partial<ChildProcess>
+	let mockAgent: EventEmitter & { send: ReturnType<typeof vi.fn>; kill: ReturnType<typeof vi.fn> }
+	let createdAgents: Array<EventEmitter & { send: ReturnType<typeof vi.fn>; kill: ReturnType<typeof vi.fn> }>
 	let options: RalphLoopOptions
 	let mockAppendFile: ReturnType<typeof vi.fn>
 	let mockReadFile: ReturnType<typeof vi.fn>
@@ -53,14 +53,20 @@ describe("RalphLoop", () => {
 			} as CuratedContext),
 		} as any
 
-		// Mock agent process
-		mockAgent = Object.assign(new EventEmitter(), {
-			send: vi.fn(),
-			kill: vi.fn(),
-		})
+		createdAgents = []
 
-		// Mock fork to return our mock agent
-		mockFork.mockReturnValue(mockAgent as any)
+		const createMockAgent = () =>
+			Object.assign(new EventEmitter(), {
+				send: vi.fn(),
+				kill: vi.fn(),
+			})
+
+		// Mock fork to return a fresh agent per spawn
+		mockFork.mockImplementation(() => {
+			mockAgent = createMockAgent()
+			createdAgents.push(mockAgent)
+			return mockAgent as any
+		})
 
 		// Setup options
 		options = {
@@ -74,6 +80,13 @@ describe("RalphLoop", () => {
 			},
 		}
 	})
+
+	const waitForAgentCount = async (count: number) => {
+		while (createdAgents.length < count) {
+			await new Promise((resolve) => setTimeout(resolve, 0))
+		}
+		await new Promise((resolve) => setTimeout(resolve, 0))
+	}
 
 	afterEach(() => {
 		vi.clearAllMocks()
@@ -104,18 +117,18 @@ describe("RalphLoop", () => {
 			const executePromise = loop.execute(tasks)
 
 			// Simulate first agent lifecycle
-			await new Promise((resolve) => setTimeout(resolve, 50))
-			mockAgent.emit("message", { type: "ready" })
-			await new Promise((resolve) => setTimeout(resolve, 50))
-			mockAgent.emit("message", { type: "complete" })
-			mockAgent.emit("exit", 0)
+			await waitForAgentCount(1)
+			createdAgents[0].emit("message", { type: "ready" })
+			await new Promise((resolve) => setTimeout(resolve, 0))
+			createdAgents[0].emit("message", { type: "complete" })
+			createdAgents[0].emit("exit", 0)
 
 			// Simulate second agent lifecycle
-			await new Promise((resolve) => setTimeout(resolve, 50))
-			mockAgent.emit("message", { type: "ready" })
-			await new Promise((resolve) => setTimeout(resolve, 50))
-			mockAgent.emit("message", { type: "complete" })
-			mockAgent.emit("exit", 0)
+			await waitForAgentCount(2)
+			createdAgents[1].emit("message", { type: "ready" })
+			await new Promise((resolve) => setTimeout(resolve, 0))
+			createdAgents[1].emit("message", { type: "complete" })
+			createdAgents[1].emit("exit", 0)
 
 			const result = await executePromise
 
@@ -141,11 +154,11 @@ describe("RalphLoop", () => {
 			const executePromise = loopWithProgress.execute(tasks)
 
 			// Simulate agent lifecycle
-			await new Promise((resolve) => setTimeout(resolve, 10))
-			mockAgent.emit("message", { type: "ready" })
-			await new Promise((resolve) => setTimeout(resolve, 10))
-			mockAgent.emit("message", { type: "complete" })
-			mockAgent.emit("exit", 0)
+			await waitForAgentCount(1)
+			createdAgents[0].emit("message", { type: "ready" })
+			await new Promise((resolve) => setTimeout(resolve, 0))
+			createdAgents[0].emit("message", { type: "complete" })
+			createdAgents[0].emit("exit", 0)
 
 			await executePromise
 
@@ -182,18 +195,18 @@ describe("RalphLoop", () => {
 			const executePromise = loopWithLimit.execute(tasks)
 
 			// Simulate first agent
-			await new Promise((resolve) => setTimeout(resolve, 50))
-			mockAgent.emit("message", { type: "ready" })
-			await new Promise((resolve) => setTimeout(resolve, 50))
-			mockAgent.emit("message", { type: "complete" })
-			mockAgent.emit("exit", 0)
+			await waitForAgentCount(1)
+			createdAgents[0].emit("message", { type: "ready" })
+			await new Promise((resolve) => setTimeout(resolve, 0))
+			createdAgents[0].emit("message", { type: "complete" })
+			createdAgents[0].emit("exit", 0)
 
 			// Simulate second agent
-			await new Promise((resolve) => setTimeout(resolve, 50))
-			mockAgent.emit("message", { type: "ready" })
-			await new Promise((resolve) => setTimeout(resolve, 50))
-			mockAgent.emit("message", { type: "complete" })
-			mockAgent.emit("exit", 0)
+			await waitForAgentCount(2)
+			createdAgents[1].emit("message", { type: "ready" })
+			await new Promise((resolve) => setTimeout(resolve, 0))
+			createdAgents[1].emit("message", { type: "complete" })
+			createdAgents[1].emit("exit", 0)
 
 			const result = await executePromise
 
@@ -217,9 +230,9 @@ describe("RalphLoop", () => {
 			const executePromise = loop.execute(tasks)
 
 			// Simulate agent with findings
-			await new Promise((resolve) => setTimeout(resolve, 10))
-			mockAgent.emit("message", { type: "ready" })
-			await new Promise((resolve) => setTimeout(resolve, 10))
+			await waitForAgentCount(1)
+			createdAgents[0].emit("message", { type: "ready" })
+			await new Promise((resolve) => setTimeout(resolve, 0))
 
 			const finding: SecurityIssue = {
 				id: "issue-1",
@@ -231,9 +244,9 @@ describe("RalphLoop", () => {
 				line: 42,
 			}
 
-			mockAgent.emit("message", { type: "finding", payload: finding })
-			mockAgent.emit("message", { type: "complete" })
-			mockAgent.emit("exit", 0)
+			createdAgents[0].emit("message", { type: "finding", payload: finding })
+			createdAgents[0].emit("message", { type: "complete" })
+			createdAgents[0].emit("exit", 0)
 
 			const result = await executePromise
 
@@ -258,14 +271,14 @@ describe("RalphLoop", () => {
 			const executePromise = loop.execute(tasks)
 
 			// Simulate agent with patterns
-			await new Promise((resolve) => setTimeout(resolve, 10))
-			mockAgent.emit("message", { type: "ready" })
-			await new Promise((resolve) => setTimeout(resolve, 10))
+			await waitForAgentCount(1)
+			createdAgents[0].emit("message", { type: "ready" })
+			await new Promise((resolve) => setTimeout(resolve, 0))
 
-			mockAgent.emit("message", { type: "pattern", payload: "Always validate user input" })
-			mockAgent.emit("message", { type: "pattern", payload: "Use parameterized queries" })
-			mockAgent.emit("message", { type: "complete" })
-			mockAgent.emit("exit", 0)
+			createdAgents[0].emit("message", { type: "pattern", payload: "Always validate user input" })
+			createdAgents[0].emit("message", { type: "pattern", payload: "Use parameterized queries" })
+			createdAgents[0].emit("message", { type: "complete" })
+			createdAgents[0].emit("exit", 0)
 
 			const result = await executePromise
 
@@ -290,8 +303,8 @@ describe("RalphLoop", () => {
 			const executePromise = loop.execute(tasks)
 
 			// Simulate agent error
-			await new Promise((resolve) => setTimeout(resolve, 10))
-			mockAgent.emit("error", new Error("Agent crashed"))
+			await waitForAgentCount(1)
+			createdAgents[0].emit("error", new Error("Agent crashed"))
 
 			const result = await executePromise
 
@@ -341,10 +354,11 @@ describe("RalphLoop", () => {
 			expect(agentConfig.context).toBeDefined()
 
 			// Clean up
-			mockAgent.emit("message", { type: "ready" })
-			await new Promise((resolve) => setTimeout(resolve, 10))
-			mockAgent.emit("message", { type: "complete" })
-			mockAgent.emit("exit", 0)
+			await waitForAgentCount(1)
+			createdAgents[0].emit("message", { type: "ready" })
+			await new Promise((resolve) => setTimeout(resolve, 0))
+			createdAgents[0].emit("message", { type: "complete" })
+			createdAgents[0].emit("exit", 0)
 
 			await executePromise
 		})
@@ -387,11 +401,11 @@ describe("RalphLoop", () => {
 			const executePromise = loop.execute(tasks)
 
 			// Simulate successful agent
-			await new Promise((resolve) => setTimeout(resolve, 10))
-			mockAgent.emit("message", { type: "ready" })
-			await new Promise((resolve) => setTimeout(resolve, 10))
-			mockAgent.emit("message", { type: "complete" })
-			mockAgent.emit("exit", 0)
+			await waitForAgentCount(1)
+			createdAgents[0].emit("message", { type: "ready" })
+			await new Promise((resolve) => setTimeout(resolve, 0))
+			createdAgents[0].emit("message", { type: "complete" })
+			createdAgents[0].emit("exit", 0)
 
 			await executePromise
 
@@ -404,7 +418,7 @@ describe("RalphLoop", () => {
 			// Verify the content contains expected parts
 			const callArg = mockAppendFile.mock.calls[0][1] as string
 			expect(callArg).toContain("Task: 4.1 Task 1")
-			expect(callArg).toContain("Flow: Test Flow")
+			expect(callArg).toContain("**Flow:** Test Flow")
 		})
 
 		it("should include findings in progress entry", async () => {
@@ -423,9 +437,9 @@ describe("RalphLoop", () => {
 			const executePromise = loop.execute(tasks)
 
 			// Simulate agent with finding
-			await new Promise((resolve) => setTimeout(resolve, 10))
-			mockAgent.emit("message", { type: "ready" })
-			await new Promise((resolve) => setTimeout(resolve, 10))
+			await waitForAgentCount(1)
+			createdAgents[0].emit("message", { type: "ready" })
+			await new Promise((resolve) => setTimeout(resolve, 0))
 
 			const finding: SecurityIssue = {
 				id: "issue-1",
@@ -437,9 +451,9 @@ describe("RalphLoop", () => {
 				line: 10,
 			}
 
-			mockAgent.emit("message", { type: "finding", payload: finding })
-			mockAgent.emit("message", { type: "complete" })
-			mockAgent.emit("exit", 0)
+			createdAgents[0].emit("message", { type: "finding", payload: finding })
+			createdAgents[0].emit("message", { type: "complete" })
+			createdAgents[0].emit("exit", 0)
 
 			await executePromise
 
@@ -470,12 +484,12 @@ describe("RalphLoop", () => {
 			const executePromise = loop.execute(tasks)
 
 			// Simulate agent with pattern
-			await new Promise((resolve) => setTimeout(resolve, 10))
-			mockAgent.emit("message", { type: "ready" })
-			await new Promise((resolve) => setTimeout(resolve, 10))
-			mockAgent.emit("message", { type: "pattern", payload: "New pattern discovered" })
-			mockAgent.emit("message", { type: "complete" })
-			mockAgent.emit("exit", 0)
+			await waitForAgentCount(1)
+			createdAgents[0].emit("message", { type: "ready" })
+			await new Promise((resolve) => setTimeout(resolve, 0))
+			createdAgents[0].emit("message", { type: "pattern", payload: "New pattern discovered" })
+			createdAgents[0].emit("message", { type: "complete" })
+			createdAgents[0].emit("exit", 0)
 
 			await executePromise
 
@@ -504,12 +518,12 @@ describe("RalphLoop", () => {
 			const executePromise = loop.execute(tasks)
 
 			// Simulate agent with pattern
-			await new Promise((resolve) => setTimeout(resolve, 10))
-			mockAgent.emit("message", { type: "ready" })
-			await new Promise((resolve) => setTimeout(resolve, 10))
-			mockAgent.emit("message", { type: "pattern", payload: "First pattern" })
-			mockAgent.emit("message", { type: "complete" })
-			mockAgent.emit("exit", 0)
+			await waitForAgentCount(1)
+			createdAgents[0].emit("message", { type: "ready" })
+			await new Promise((resolve) => setTimeout(resolve, 0))
+			createdAgents[0].emit("message", { type: "pattern", payload: "First pattern" })
+			createdAgents[0].emit("message", { type: "complete" })
+			createdAgents[0].emit("exit", 0)
 
 			await executePromise
 
@@ -544,17 +558,17 @@ describe("RalphLoop", () => {
 			const executePromise = loop.execute(tasks)
 
 			// Simulate agent lifecycle
-			await new Promise((resolve) => setTimeout(resolve, 10))
-			mockAgent.emit("message", { type: "ready" })
-			await new Promise((resolve) => setTimeout(resolve, 10))
-			mockAgent.emit("message", { type: "complete" })
+			await waitForAgentCount(1)
+			createdAgents[0].emit("message", { type: "ready" })
+			await new Promise((resolve) => setTimeout(resolve, 0))
+			createdAgents[0].emit("message", { type: "complete" })
 
 			// Wait a bit for shutdown
 			await new Promise((resolve) => setTimeout(resolve, 10))
 
-			expect(mockAgent.send).toHaveBeenCalledWith({ type: "shutdown" })
+			expect(createdAgents[0].send).toHaveBeenCalledWith({ type: "shutdown" })
 
-			mockAgent.emit("exit", 0)
+			createdAgents[0].emit("exit", 0)
 
 			await executePromise
 		})
@@ -575,17 +589,17 @@ describe("RalphLoop", () => {
 			const executePromise = loop.execute(tasks)
 
 			// Simulate agent that doesn't respond to shutdown
-			await new Promise((resolve) => setTimeout(resolve, 10))
-			mockAgent.emit("message", { type: "ready" })
-			await new Promise((resolve) => setTimeout(resolve, 10))
-			mockAgent.emit("message", { type: "complete" })
+			await waitForAgentCount(1)
+			createdAgents[0].emit("message", { type: "ready" })
+			await new Promise((resolve) => setTimeout(resolve, 0))
+			createdAgents[0].emit("message", { type: "complete" })
 
 			// Don't emit exit, let timeout trigger kill
 			await new Promise((resolve) => setTimeout(resolve, 5100))
 
-			expect(mockAgent.kill).toHaveBeenCalledWith("SIGTERM")
+			expect(createdAgents[0].kill).toHaveBeenCalledWith("SIGTERM")
 
-			mockAgent.emit("exit", 0)
+			createdAgents[0].emit("exit", 0)
 
 			await executePromise
 		}, 10000)

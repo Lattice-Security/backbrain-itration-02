@@ -295,7 +295,7 @@ exec(\`ls \${userInput}\`)
 				tokenBudget: 8000,
 			}
 
-			const findings = await (analyst as any).analyzeForVulnerabilities(filePath, content, context)
+			const findings = (await (analyst as any).analyzeForVulnerabilities(filePath, content, context)) as Finding[]
 
 			expect(findings.length).toBeGreaterThan(0)
 			expect(findings.some((f) => f.pattern === "command-injection")).toBe(true)
@@ -318,7 +318,7 @@ fs.readFile(filename, 'utf-8')
 				tokenBudget: 8000,
 			}
 
-			const findings = await (analyst as any).analyzeForVulnerabilities(filePath, content, context)
+			const findings = (await (analyst as any).analyzeForVulnerabilities(filePath, content, context)) as Finding[]
 
 			expect(findings.length).toBeGreaterThan(0)
 			expect(findings.some((f) => f.pattern === "path-traversal")).toBe(true)
@@ -339,7 +339,7 @@ fs.readFile(safePath, 'utf-8')
 				tokenBudget: 8000,
 			}
 
-			const findings = await (analyst as any).analyzeForVulnerabilities(filePath, content, context)
+			const findings = (await (analyst as any).analyzeForVulnerabilities(filePath, content, context)) as Finding[]
 
 			expect(findings.every((f) => f.pattern !== "path-traversal")).toBe(true)
 		})
@@ -361,7 +361,7 @@ function MyComponent({ userContent }) {
 				tokenBudget: 8000,
 			}
 
-			const findings = await (analyst as any).analyzeForVulnerabilities(filePath, content, context)
+			const findings = (await (analyst as any).analyzeForVulnerabilities(filePath, content, context)) as Finding[]
 
 			expect(findings.length).toBeGreaterThan(0)
 			expect(findings.some((f) => f.pattern === "xss-dangerous-html")).toBe(true)
@@ -381,7 +381,7 @@ const html = dangerouslySetInnerHTML
 				tokenBudget: 8000,
 			}
 
-			const findings = await (analyst as any).analyzeForVulnerabilities(filePath, content, context)
+			const findings = (await (analyst as any).analyzeForVulnerabilities(filePath, content, context)) as Finding[]
 
 			expect(findings.every((f) => f.pattern !== "xss-dangerous-html")).toBe(true)
 		})

@@ -501,6 +501,28 @@ describe("SettingsView - API Configuration", () => {
 
 		expect(screen.getByTestId("api-config-management")).toBeInTheDocument()
 	})
+
+	it("keeps the selected provider after saving", () => {
+		const { activateTab, getSettingsContent } = renderSettingsView({
+			currentApiConfigName: "default",
+			apiConfiguration: {
+				apiProvider: "kilocode",
+			},
+		})
+
+		activateTab("providers")
+
+		const content = getSettingsContent()
+		const providerSelect = within(content).getByTestId("searchable-select")
+
+		fireEvent.change(providerSelect, { target: { value: "gemini" } })
+		expect(providerSelect).toHaveValue("gemini")
+
+		const saveButton = screen.getByTestId("save-button")
+		fireEvent.click(saveButton)
+
+		expect(providerSelect).toHaveValue("gemini")
+	})
 })
 
 describe("SettingsView - Allowed Commands", () => {

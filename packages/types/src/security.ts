@@ -54,7 +54,15 @@ export type ScanProgress = z.infer<typeof scanProgressSchema>
 /**
  * Export Format
  */
-export const exportFormatSchema = z.enum(["cursor", "antigravity", "windsurf", "cline", "roo-code", "kilocode-cli"])
+export const exportFormatSchema = z.enum([
+	"cursor",
+	"antigravity",
+	"windsurf",
+	"cline",
+	"roo-code",
+	"kilocode-cli",
+	"plain",
+])
 
 export type ExportFormat = z.infer<typeof exportFormatSchema>
 

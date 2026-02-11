@@ -19,8 +19,10 @@ export interface ConfigRule {
  */
 export class ConfigRulesScanner {
 	private rules: ConfigRule[]
+	private workspacePath: string
 
-	constructor() {
+	constructor(workspacePath: string = process.cwd()) {
+		this.workspacePath = workspacePath
 		this.rules = [
 			this.createHardcodedSecretRule(),
 			this.createDebugModeRule(),
@@ -42,18 +44,33 @@ export class ConfigRulesScanner {
 	 */
 	async scanFile(filePath: string): Promise<SecurityIssue[]> {
 		try {
-			const content = await fs.readFile(filePath, "utf-8")
+			// Resolve relative paths to absolute paths using workspace root
+			const absolutePath = path.isAbsolute(filePath) ? filePath : path.join(this.workspacePath, filePath)
+
+			// DEBUG: Log file being scanned
+			console.log(`[ConfigScanner] Scanning file: ${filePath} (absolute: ${absolutePath})`)
+
+			const content = await fs.readFile(absolutePath, "utf-8")
 			const issues: SecurityIssue[] = []
 
 			for (const rule of this.rules) {
 				const issue = rule.check(filePath, content)
 				if (issue) {
+					console.log(`[ConfigScanner] Found issue in ${filePath}: ${issue.title}`)
 					issues.push(issue)
 				}
 			}
 
+			if (issues.length > 0) {
+				console.log(`[ConfigScanner] File ${filePath}: ${issues.length} issues found`)
+			}
+
 			return issues
 		} catch (error) {
+			// DEBUG: Log errors for debugging
+			if (error instanceof Error && !error.message.includes("ENOENT")) {
+				console.log(`[ConfigScanner] Error reading ${filePath}: ${error.message}`)
+			}
 			// Skip files that can't be read (binary files, permission errors, etc.)
 			return []
 		}

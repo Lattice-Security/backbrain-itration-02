@@ -7,9 +7,9 @@
 - [x] 1.3 Create Ralph/Ralphy prompts
 - [x] 1.4 Create progress.txt for learning accumulation
 
-## Phase 2: Security Panel UI
+## Phase 2: Security Panel UI ✓
 
-- [ ] 2.1 Add security tab to App.tsx
+- [x] 2.1 Add security tab to App.tsx
 
     - Add tab state management to App component
     - Create two tabs: "Security" (default) and "Agentic Development"
@@ -17,7 +17,7 @@
     - Ensure smooth transitions without remounting components
     - **Validates**: Requirements US-1.1, US-1.2, US-1.3, US-1.4
 
-- [ ] 2.2 Create SecurityPanel component
+- [x] 2.2 Create SecurityPanel component
 
     - Create container component at `webview-ui/src/components/security/SecurityPanel.tsx`
     - Implement two-column layout: IssueList (left) + SecurityChat (right)
@@ -26,7 +26,7 @@
     - Add scan control buttons
     - **Validates**: Requirements US-3, US-4
 
-- [ ] 2.3 Create IssueList component
+- [x] 2.3 Create IssueList component
 
     - Create component at `webview-ui/src/components/security/IssueList.tsx`
     - Implement virtualized list for performance (react-window)
@@ -36,7 +36,7 @@
     - Add click-to-navigate functionality
     - **Validates**: Requirements US-3.1, US-3.2, US-3.3, US-3.4, US-3.5
 
-- [ ] 2.4 Create SecurityChat component
+- [x] 2.4 Create SecurityChat component
 
     - Create component at `webview-ui/src/components/security/SecurityChat.tsx`
     - Reuse existing chat components from `webview-ui/src/components/chat/`
@@ -52,9 +52,9 @@
     - Test message flow end-to-end
     - **Validates**: Technical integration requirement
 
-## Phase 3: Scan Engine Core
+## Phase 3: Scan Engine Core ✓
 
-- [ ] 3.1 Create scan-state-manager.ts
+- [x] 3.1 Create scan-state-manager.ts
 
     - Create service at `src/services/security/scan-state-manager.ts`
     - Implement git hash-object integration for file hashing
@@ -67,7 +67,7 @@
     - **Property**: Property 1 (Incremental Scan Correctness)
     - **Property**: Property 6 (State Persistence)
 
-- [ ] 3.2 Create product-profiler.ts
+- [x] 3.2 Create product-profiler.ts
 
     - Create service at `src/services/security/product-profiler.ts`
     - Implement ProductProfile interface
@@ -78,7 +78,7 @@
     - Add caching mechanism for profile
     - **Validates**: Requirements US-6.1, US-6.2, US-6.3, US-6.4, US-6.5
 
-- [ ] 3.3 Create threat-modeler.ts
+- [x] 3.3 Create threat-modeler.ts
 
     - Create service at `src/services/security/threat-modeler.ts`
     - Implement SecurityChecklist and ChecklistItem interfaces
@@ -98,9 +98,9 @@
     - Implement parallel scanning
     - **Validates**: Requirements US-10.1, US-10.2, US-10.3, US-10.4, US-10.5
 
-## Phase 4: Ralph Loop Implementation
+## Phase 4: Ralph Loop Implementation ✓
 
-- [ ] 4.1 Create context-curator.ts
+- [x] 4.1 Create context-curator.ts
 
     - Create service at `src/services/security/context-curator.ts`
     - Implement CuratedContext interface
@@ -111,7 +111,7 @@
     - **Validates**: Requirements US-8.1
     - **Property**: Property 2 (Token Budget Enforcement)
 
-- [ ] 4.2 Create task-partitioner.ts
+- [x] 4.2 Create task-partitioner.ts
 
     - Create service at `src/services/security/task-partitioner.ts`
     - Implement AnalysisTask interface
@@ -121,7 +121,7 @@
     - **Validates**: Requirements US-8.5
     - **Property**: Property 4 (Flow Group Priority Ordering)
 
-- [ ] 4.3 Create ralph-loop.ts
+- [x] 4.3 Create ralph-loop.ts
 
     - Create service at `src/services/security/ralph-loop.ts`
     - Implement RalphLoop orchestrator
@@ -132,7 +132,7 @@
     - Implement consolidatePatterns() to update AGENTS.md
     - **Validates**: Requirements US-8.2, US-8.3, US-8.4
 
-- [ ] 4.4 Create security-analyst.ts
+- [x] 4.4 Create security-analyst.ts
     - Create service at `src/services/security/security-analyst.ts`
     - Implement SecurityAnalyst agent class
     - Implement analyze() method for single task analysis
@@ -143,7 +143,7 @@
 
 ## Phase 5: Scan Orchestration
 
-- [ ] 5.1 Create scan-orchestrator.ts
+- [x] 5.1 Create scan-orchestrator.ts
 
     - Create service at `src/services/security/scan-orchestrator.ts`
     - Implement ScanOrchestrator class
@@ -161,27 +161,44 @@
     - Test end-to-end scan flow
     - **Validates**: Technical integration requirement
 
-## Phase 6: IDE Export Integration
+## Phase 6: IDE Export Integration ✓
 
-- [ ] 6.1 Create ide-export.ts
+- [x] 6.1 Create ide-export.ts
 
     - Create service at `src/services/security/ide-export.ts`
     - Implement ExportFormat types
-    - Implement export() method
-    - Implement formatForCursor()
-    - Implement formatForCline()
-    - Implement formatForCLI()
-    - Implement copyToClipboard()
-    - Sanitize sensitive information
-    - **Validates**: Requirements US-5.1, US-5.2, US-5.3, US-5.4, US-5.5
+    - Implement formatExplanation() method
+    - Implement formatFixRequest() method
+    - Implement formatBatchFix() method
+    - Implement formatForCursor() (markdown format)
+    - Implement formatForCline() (JSON format)
+    - Implement formatForPlain() (plain text)
+    - **Validates**: Requirements US-5.1, US-5.2, US-5.3, US-5.5
     - **Property**: Property 5 (Export Format Validity)
 
-- [ ] 6.2 Wire up export functionality to UI
-    - Add export button to SecurityPanel
-    - Add format selection dropdown
-    - Wire up export message handlers
+- [x] 6.2 Add clipboard integration to ide-export.ts
+
+    - Add copyToClipboard() method using VS Code clipboard API
+    - Implement IDE auto-detection (Cursor, Windsurf, Cline)
+    - Add format preference storage
+    - Implement copy notification with "Open in IDE" action
+    - Add preview functionality for copied content
+    - Sanitize sensitive information before copying
+    - **Validates**: Requirements US-5.4
+    - **Details**:
+        - Use `vscode.env.clipboard.writeText()` for clipboard operations
+        - Detect external IDEs from environment variables (CURSOR_PATH, WINDSURF_PATH)
+        - Check for Cline config in `~/.cline` directory
+        - Store user's preferred format in workspace state
+        - Show informational message with action buttons after copy
+
+- [x] 6.3 Wire up export functionality to UI
+    - Add export buttons to SecurityPanel (Copy for Cursor, Copy for Cline, Copy Plain Text)
+    - Add format selection dropdown for manual override
+    - Extend webview message protocol with copyToClipboard message type
+    - Add message handlers in extension for clipboard operations
     - Add success/error notifications
-    - Test all export formats
+    - Test all export formats and clipboard operations
     - **Validates**: Requirements US-5
 
 ## Phase 7: Testing and Validation
