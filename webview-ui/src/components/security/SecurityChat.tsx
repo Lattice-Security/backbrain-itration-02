@@ -53,7 +53,7 @@ const SecurityChat: React.FC<SecurityChatProps> = ({
 	onFixSelected,
 	onExplain,
 	onExport,
-	productProfile,
+	productProfile: _productProfile,
 }) => {
 	const [chatInput, setChatInput] = useState("")
 
@@ -67,14 +67,6 @@ const SecurityChat: React.FC<SecurityChatProps> = ({
 		}
 		return `${selectedIssues.length} issues selected`
 	}, [selectedIssues])
-
-	// Build chat context from selected issues
-	const chatContext = useMemo<SecurityChatContext>(() => {
-		return {
-			selectedIssues,
-			productProfile,
-		}
-	}, [selectedIssues, productProfile])
 
 	// Handle sending a message
 	const handleSendMessage = useCallback(() => {
