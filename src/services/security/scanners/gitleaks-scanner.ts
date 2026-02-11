@@ -42,6 +42,11 @@ export class GitleaksScanner {
 			timeoutMs: 2 * 60_000,
 		})
 
+		if (result.exitCode !== 0 && result.exitCode !== 1) {
+			const message = result.stderr?.trim() || result.stdout?.trim() || "Unknown gitleaks error"
+			throw new Error(`Gitleaks failed (exit ${result.exitCode}): ${message}`)
+		}
+
 		if (!result.stdout.trim()) {
 			return []
 		}

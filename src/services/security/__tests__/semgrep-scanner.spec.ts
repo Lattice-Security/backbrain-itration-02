@@ -54,4 +54,56 @@ describe("SemgrepScanner", () => {
 
 		expect(results).toEqual([])
 	})
+
+	it("retries with metrics enabled when auto config requires it", async () => {
+		vi.mocked(isCommandAvailable).mockResolvedValue(true)
+		vi.mocked(runCommand)
+			.mockResolvedValueOnce({
+				stdout: "",
+				stderr: "Cannot create auto config when metrics are off",
+				exitCode: 2,
+			})
+			.mockResolvedValueOnce({
+				stdout: JSON.stringify({
+					results: [
+						{
+							check_id: "test.rule",
+							path: "src/file.ts",
+							start: { line: 5, col: 3 },
+							extra: {
+								message: "Issue detected",
+								metadata: { severity: "HIGH", cwe: ["CWE-79"] },
+							},
+						},
+					],
+				}),
+				stderr: "",
+				exitCode: 0,
+			})
+
+		const scanner = new SemgrepScanner(workspacePath)
+		const results = await scanner.scan(["src/file.ts"])
+
+		expect(results).toHaveLength(1)
+		expect(vi.mocked(runCommand)).toHaveBeenCalledTimes(2)
+	})
+
+	it("uses p/ci config when multiple languages are detected", async () => {
+		vi.mocked(isCommandAvailable).mockResolvedValue(true)
+		vi.mocked(runCommand).mockResolvedValue({
+			stdout: JSON.stringify({ results: [] }),
+			stderr: "",
+			exitCode: 0,
+		})
+
+		const scanner = new SemgrepScanner(workspacePath)
+		await scanner.scan(["src/file.ts", "scripts/tool.py"])
+
+		expect(vi.mocked(runCommand)).toHaveBeenCalledTimes(1)
+		const [, args] = vi.mocked(runCommand).mock.calls[0]
+		expect(args).toContain("--config")
+		expect(args).toContain("p/ci")
+		expect(args).toContain("--metrics")
+		expect(args).toContain("off")
+	})
 })

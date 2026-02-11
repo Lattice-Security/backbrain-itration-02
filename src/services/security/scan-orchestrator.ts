@@ -283,7 +283,7 @@ export class ScanOrchestrator extends EventEmitter {
 			this.semgrepScanner.isAvailable(),
 			this.gitleaksScanner.isAvailable(),
 			this.trivyScanner.isAvailable(),
-			this.joernScanner.isAvailable(),
+			options.installJoern ? this.joernScanner.isAvailable() : Promise.resolve(false),
 		])
 
 		const tools: Array<{
@@ -311,12 +311,15 @@ export class ScanOrchestrator extends EventEmitter {
 				enabled: trivyAvailable,
 				run: () => this.trivyScanner.scan(),
 			},
-			{
-				name: "Joern",
-				enabled: (options.installJoern ?? false) && joernAvailable,
-				run: () => this.joernScanner.scan(filesToScan),
-			},
 		]
+
+		if (options.installJoern ?? false) {
+			tools.push({
+				name: "Joern",
+				enabled: joernAvailable,
+				run: () => this.joernScanner.scan(filesToScan),
+			})
+		}
 
 		const availableTools = tools.filter((tool) => tool.enabled)
 		const missingTools = tools.filter((tool) => !tool.enabled).map((tool) => tool.name)

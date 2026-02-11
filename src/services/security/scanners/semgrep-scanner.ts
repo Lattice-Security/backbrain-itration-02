@@ -73,11 +73,17 @@ export class SemgrepScanner {
 			return []
 		}
 
-		const args = ["--config", "auto", "--json", "--quiet", "--metrics", "off", ...files]
-		const result = await runCommand(this.binaryName, args, {
-			cwd: this.workspacePath,
-			timeoutMs: 2 * 60_000,
-		})
+		const config = this.selectConfig(files)
+		const baseArgs = ["--config", config, "--json", "--quiet"]
+		const result =
+			config === "auto"
+				? await this.runSemgrepWithFallback(baseArgs, files)
+				: await this.runSemgrep(baseArgs, files)
+
+		if (result.exitCode !== 0 && result.exitCode !== 1) {
+			const message = result.stderr?.trim() || result.stdout?.trim() || "Unknown semgrep error"
+			throw new Error(`Semgrep failed (exit ${result.exitCode}): ${message}`)
+		}
 
 		if (!result.stdout.trim()) {
 			return []
@@ -133,5 +139,93 @@ export class SemgrepScanner {
 			return value[0]
 		}
 		return value
+	}
+
+	private async runSemgrepWithFallback(baseArgs: string[], files: string[]) {
+		const metricsOffArgs = [...baseArgs, "--metrics", "off", ...files]
+		let result = await runCommand(this.binaryName, metricsOffArgs, {
+			cwd: this.workspacePath,
+			timeoutMs: 2 * 60_000,
+		})
+
+		if (this.shouldRetryWithMetrics(result)) {
+			const metricsAutoArgs = [...baseArgs, "--metrics", "auto", ...files]
+			result = await runCommand(this.binaryName, metricsAutoArgs, {
+				cwd: this.workspacePath,
+				timeoutMs: 2 * 60_000,
+			})
+		}
+
+		return result
+	}
+
+	private async runSemgrep(baseArgs: string[], files: string[]) {
+		const args = [...baseArgs, "--metrics", "off", ...files]
+		return runCommand(this.binaryName, args, {
+			cwd: this.workspacePath,
+			timeoutMs: 2 * 60_000,
+		})
+	}
+
+	private shouldRetryWithMetrics(result: { stderr: string; stdout: string; exitCode: number }): boolean {
+		if (result.exitCode === 0 || result.exitCode === 1) {
+			return false
+		}
+
+		const combined = `${result.stderr}\n${result.stdout}`.toLowerCase()
+		return combined.includes("cannot create auto config") && combined.includes("metrics")
+	}
+
+	private selectConfig(files: string[]): string {
+		const languages = new Set<string>()
+		for (const file of files) {
+			const ext = path.extname(file).toLowerCase()
+			const language = this.mapExtensionToLanguage(ext)
+			if (language) {
+				languages.add(language)
+			}
+		}
+
+		return languages.size > 1 ? "p/ci" : "auto"
+	}
+
+	private mapExtensionToLanguage(ext: string): string | undefined {
+		switch (ext) {
+			case ".js":
+			case ".jsx":
+			case ".ts":
+			case ".tsx":
+			case ".mjs":
+			case ".cjs":
+				return "javascript"
+			case ".py":
+				return "python"
+			case ".go":
+				return "go"
+			case ".rs":
+				return "rust"
+			case ".java":
+				return "java"
+			case ".kt":
+			case ".kts":
+				return "kotlin"
+			case ".scala":
+				return "scala"
+			case ".cs":
+				return "csharp"
+			case ".c":
+			case ".cpp":
+			case ".h":
+			case ".hpp":
+				return "c"
+			case ".rb":
+				return "ruby"
+			case ".php":
+				return "php"
+			case ".swift":
+				return "swift"
+			default:
+				return undefined
+		}
 	}
 }

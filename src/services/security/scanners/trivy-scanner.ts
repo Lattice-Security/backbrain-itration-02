@@ -71,6 +71,11 @@ export class TrivyScanner {
 			timeoutMs: 5 * 60_000,
 		})
 
+		if (result.exitCode !== 0) {
+			const message = result.stderr?.trim() || result.stdout?.trim() || "Unknown trivy error"
+			throw new Error(`Trivy failed (exit ${result.exitCode}): ${message}`)
+		}
+
 		if (!result.stdout.trim()) {
 			return []
 		}

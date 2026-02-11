@@ -77,3 +77,4 @@ roo-cli-*.tar.gz*
 # Additional folders
 todo/
 .ralphy/
+test_codebase/
