@@ -1,5 +1,6 @@
 // kilocode_change - new file
 import * as path from "path"
+import { promises as fs } from "fs"
 import { SecurityIssue } from "../types"
 import { runCommand, isCommandAvailable } from "./command-utils"
 
@@ -27,6 +28,7 @@ export class GitleaksScanner {
 			return []
 		}
 
+		const reportPath = await this.createReportPath()
 		const args = [
 			"detect",
 			"--no-git",
@@ -35,7 +37,7 @@ export class GitleaksScanner {
 			"--report-format",
 			"json",
 			"--report-path",
-			"-",
+			reportPath,
 		]
 		const result = await runCommand(this.binaryName, args, {
 			cwd: this.workspacePath,
@@ -47,13 +49,16 @@ export class GitleaksScanner {
 			throw new Error(`Gitleaks failed (exit ${result.exitCode}): ${message}`)
 		}
 
-		if (!result.stdout.trim()) {
+		const reportOutput = await this.readReport(reportPath)
+		const output = reportOutput || result.stdout.trim()
+
+		if (!output) {
 			return []
 		}
 
 		let findings: GitleaksFinding[]
 		try {
-			findings = JSON.parse(result.stdout) as GitleaksFinding[]
+			findings = JSON.parse(output) as GitleaksFinding[]
 		} catch (error) {
 			return []
 		}
@@ -79,5 +84,27 @@ export class GitleaksScanner {
 				fixSuggestion: "Remove the secret from code and rotate the credential immediately.",
 			}
 		})
+	}
+
+	private async createReportPath(): Promise<string> {
+		const reportDir = path.join(this.workspacePath, ".backbrain", "security-scan")
+		await fs.mkdir(reportDir, { recursive: true })
+		const fileName = `gitleaks-report-${Date.now()}-${Math.random().toString(16).slice(2)}.json`
+		return path.join(reportDir, fileName)
+	}
+
+	private async readReport(reportPath: string): Promise<string> {
+		try {
+			const content = await fs.readFile(reportPath, "utf8")
+			return content.trim()
+		} catch (error) {
+			return ""
+		} finally {
+			try {
+				await fs.unlink(reportPath)
+			} catch (error) {
+				// Ignore cleanup errors
+			}
+		}
 	}
 }

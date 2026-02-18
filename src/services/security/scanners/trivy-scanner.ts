@@ -65,11 +65,7 @@ export class TrivyScanner {
 			return []
 		}
 
-		const args = ["fs", "--format", "json", "--quiet", this.workspacePath]
-		const result = await runCommand(this.binaryName, args, {
-			cwd: this.workspacePath,
-			timeoutMs: 5 * 60_000,
-		})
+		const result = await this.runTrivy()
 
 		if (result.exitCode !== 0) {
 			const message = result.stderr?.trim() || result.stdout?.trim() || "Unknown trivy error"
@@ -138,6 +134,34 @@ export class TrivyScanner {
 		}
 
 		return issues
+	}
+
+	private async runTrivy() {
+		const commonArgs = ["fs", "--format", "json", "--quiet"]
+		const preferredArgs = [...commonArgs, "--scanners", "vuln,misconfig,secret", this.workspacePath]
+		let result = await runCommand(this.binaryName, preferredArgs, {
+			cwd: this.workspacePath,
+			timeoutMs: 5 * 60_000,
+		})
+
+		if (this.shouldRetryWithoutScannersFlag(result)) {
+			const fallbackArgs = [...commonArgs, this.workspacePath]
+			result = await runCommand(this.binaryName, fallbackArgs, {
+				cwd: this.workspacePath,
+				timeoutMs: 5 * 60_000,
+			})
+		}
+
+		return result
+	}
+
+	private shouldRetryWithoutScannersFlag(result: { stderr: string; stdout: string; exitCode: number }): boolean {
+		if (result.exitCode === 0) {
+			return false
+		}
+
+		const combined = `${result.stderr}\n${result.stdout}`.toLowerCase()
+		return combined.includes("unknown flag") && combined.includes("--scanners")
 	}
 
 	private mapSeverity(value?: string): SecuritySeverity {

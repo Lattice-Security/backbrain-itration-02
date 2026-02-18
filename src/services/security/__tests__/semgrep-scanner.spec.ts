@@ -2,6 +2,14 @@
 import { describe, it, expect, beforeEach, vi } from "vitest"
 import { SemgrepScanner } from "../scanners/semgrep-scanner"
 import { runCommand, isCommandAvailable } from "../scanners/command-utils"
+import { promises as fs } from "fs"
+
+vi.mock("fs", () => ({
+	promises: {
+		mkdir: vi.fn(),
+		writeFile: vi.fn(),
+	},
+}))
 
 vi.mock("../scanners/command-utils", () => ({
 	runCommand: vi.fn(),
@@ -105,5 +113,43 @@ describe("SemgrepScanner", () => {
 		expect(args).toContain("p/ci")
 		expect(args).toContain("--metrics")
 		expect(args).toContain("off")
+	})
+
+	it("falls back to local offline rules when registry config cannot be downloaded", async () => {
+		vi.mocked(isCommandAvailable).mockResolvedValue(true)
+		vi.mocked(runCommand)
+			.mockResolvedValueOnce({
+				stdout: "",
+				stderr: "HTTPSConnectionPool failed to resolve semgrep.dev",
+				exitCode: 2,
+			})
+			.mockResolvedValueOnce({
+				stdout: JSON.stringify({
+					results: [
+						{
+							check_id: "python-eval-user-input",
+							path: "security-test-fixtures/semgrep_more_targets.py",
+							start: { line: 1, col: 1 },
+							extra: {
+								message: "Avoid eval() on untrusted input.",
+								metadata: { severity: "ERROR", cwe: ["CWE-95"] },
+							},
+						},
+					],
+				}),
+				stderr: "",
+				exitCode: 0,
+			})
+
+		const scanner = new SemgrepScanner(workspacePath)
+		const results = await scanner.scan(["security-test-fixtures/semgrep_more_targets.py"])
+
+		expect(results).toHaveLength(1)
+		expect(vi.mocked(runCommand)).toHaveBeenCalledTimes(2)
+		expect(vi.mocked(fs.mkdir)).toHaveBeenCalledTimes(1)
+		expect(vi.mocked(fs.writeFile)).toHaveBeenCalledTimes(1)
+		const [, fallbackArgs] = vi.mocked(runCommand).mock.calls[1]
+		expect(fallbackArgs).toContain("--config")
+		expect(fallbackArgs.some((arg) => arg.includes("semgrep-offline-rules.yml"))).toBe(true)
 	})
 })

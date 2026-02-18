@@ -1,5 +1,6 @@
 // kilocode_change - new file
 import * as path from "path"
+import { promises as fs } from "fs"
 import { SecurityIssue, SecuritySeverity } from "../types"
 import { runCommand, isCommandAvailable } from "./command-utils"
 
@@ -75,10 +76,16 @@ export class SemgrepScanner {
 
 		const config = this.selectConfig(files)
 		const baseArgs = ["--config", config, "--json", "--quiet"]
-		const result =
+		let result =
 			config === "auto"
 				? await this.runSemgrepWithFallback(baseArgs, files)
 				: await this.runSemgrep(baseArgs, files)
+
+		if (this.shouldFallbackToOfflineRules(result)) {
+			const offlineConfigPath = await this.ensureOfflineRulesConfig()
+			const offlineArgs = ["--config", offlineConfigPath, "--json", "--quiet"]
+			result = await this.runSemgrep(offlineArgs, files)
+		}
 
 		if (result.exitCode !== 0 && result.exitCode !== 1) {
 			const message = result.stderr?.trim() || result.stdout?.trim() || "Unknown semgrep error"
@@ -187,6 +194,88 @@ export class SemgrepScanner {
 		}
 
 		return languages.size > 1 ? "p/ci" : "auto"
+	}
+
+	private shouldFallbackToOfflineRules(result: { stderr: string; stdout: string; exitCode: number }): boolean {
+		if (result.exitCode === 0 || result.exitCode === 1) {
+			return false
+		}
+
+		const combined = `${result.stderr}\n${result.stdout}`.toLowerCase()
+		return (
+			combined.includes("max retries exceeded") ||
+			combined.includes("failed to resolve") ||
+			combined.includes("connectionerror") ||
+			combined.includes("name or service not known") ||
+			combined.includes("httpsconnectionpool")
+		)
+	}
+
+	private async ensureOfflineRulesConfig(): Promise<string> {
+		const rulesDir = path.join(this.workspacePath, ".backbrain", "security-scan")
+		const rulesPath = path.join(rulesDir, "semgrep-offline-rules.yml")
+		await fs.mkdir(rulesDir, { recursive: true })
+		await fs.writeFile(rulesPath, this.getOfflineRulesConfig(), "utf8")
+		return rulesPath
+	}
+
+	private getOfflineRulesConfig(): string {
+		return [
+			"rules:",
+			"  - id: python-eval-user-input",
+			"    languages: [python]",
+			"    message: Avoid eval() on untrusted input.",
+			"    severity: ERROR",
+			"    pattern: eval($X)",
+			"",
+			"  - id: python-shell-true-subprocess",
+			"    languages: [python]",
+			"    message: Avoid shell=True with untrusted commands.",
+			"    severity: WARNING",
+			"    pattern-either:",
+			"      - pattern: subprocess.check_output($CMD, shell=True, ...)",
+			"      - pattern: subprocess.Popen($CMD, shell=True, ...)",
+			"      - pattern: subprocess.run($CMD, shell=True, ...)",
+			"",
+			"  - id: python-md5-weak-hash",
+			"    languages: [python]",
+			"    message: md5 is weak for security-sensitive usage.",
+			"    severity: WARNING",
+			"    pattern: hashlib.md5(...)",
+			"",
+			"  - id: python-unsafe-pickle-loads",
+			"    languages: [python]",
+			"    message: pickle.loads on untrusted data is unsafe.",
+			"    severity: ERROR",
+			"    pattern: pickle.loads(...)",
+			"",
+			"  - id: python-unsafe-yaml-load",
+			"    languages: [python]",
+			"    message: Use safe YAML loaders for untrusted data.",
+			"    severity: WARNING",
+			"    pattern: yaml.load(...)",
+			"",
+			"  - id: javascript-eval",
+			"    languages: [javascript, typescript]",
+			"    message: Avoid eval() on untrusted input.",
+			"    severity: ERROR",
+			"    pattern: eval($X)",
+			"",
+			"  - id: javascript-command-exec",
+			"    languages: [javascript, typescript]",
+			"    message: child_process command execution is dangerous with untrusted input.",
+			"    severity: WARNING",
+			"    pattern-either:",
+			"      - pattern: exec($CMD, ...)",
+			"      - pattern: execSync($CMD, ...)",
+			"",
+			"  - id: javascript-md5-weak-hash",
+			"    languages: [javascript, typescript]",
+			"    message: md5 is weak for security-sensitive usage.",
+			"    severity: WARNING",
+			'    pattern: crypto.createHash("md5")',
+			"",
+		].join("\n")
 	}
 
 	private mapExtensionToLanguage(ext: string): string | undefined {

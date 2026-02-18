@@ -262,6 +262,8 @@ export class ScanStateManager {
 			".swift",
 			".kt",
 			".scala",
+			".tf",
+			".hcl",
 			".json",
 			".yaml",
 			".yml",
@@ -299,8 +301,12 @@ export class ScanStateManager {
 				if (entry.isDirectory()) {
 					await this.scanDirectory(entryRelativePath, files, excludePatterns, scanExtensions)
 				} else if (entry.isFile()) {
-					const ext = path.extname(entry.name)
-					if (scanExtensions.includes(ext) || entry.name.startsWith(".env")) {
+					const ext = path.extname(entry.name).toLowerCase()
+					const fileName = entry.name.toLowerCase()
+					const isSpecialScanFile =
+						fileName === "dockerfile" || fileName === "containerfile" || fileName.endsWith(".dockerfile")
+
+					if (scanExtensions.includes(ext) || entry.name.startsWith(".env") || isSpecialScanFile) {
 						files.push(entryRelativePath)
 					}
 				}

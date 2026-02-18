@@ -61,5 +61,32 @@ describe("TrivyScanner", () => {
 		expect(results.some((issue) => issue.type === "CVE-2024-0001")).toBe(true)
 		expect(results.some((issue) => issue.id.includes("CFG-001"))).toBe(true)
 		expect(results.some((issue) => issue.type === "secret-rule")).toBe(true)
+		const [, args] = vi.mocked(runCommand).mock.calls[0]
+		expect(args).toContain("--scanners")
+		expect(args).toContain("vuln,misconfig,secret")
+	})
+
+	it("retries without --scanners when trivy does not support the flag", async () => {
+		vi.mocked(isCommandAvailable).mockResolvedValue(true)
+		vi.mocked(runCommand)
+			.mockResolvedValueOnce({
+				stdout: "",
+				stderr: "unknown flag: --scanners",
+				exitCode: 1,
+			})
+			.mockResolvedValueOnce({
+				stdout: JSON.stringify({ Results: [] }),
+				stderr: "",
+				exitCode: 0,
+			})
+
+		const scanner = new TrivyScanner(workspacePath)
+		await scanner.scan()
+
+		expect(vi.mocked(runCommand)).toHaveBeenCalledTimes(2)
+		const [, firstArgs] = vi.mocked(runCommand).mock.calls[0]
+		const [, secondArgs] = vi.mocked(runCommand).mock.calls[1]
+		expect(firstArgs).toContain("--scanners")
+		expect(secondArgs).not.toContain("--scanners")
 	})
 })
