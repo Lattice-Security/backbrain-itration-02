@@ -1,0 +1,22 @@
+{
+	"lastScanTimestamp": 1774988916398,
+	"fileHashes": {
+		"command-integration.spec.ts": "59427415f73df670c8f0da00e4f28aed6670fad6",
+		"command-mentions.spec.ts": "e058d259d91b20dd586df46a1bad98978ed9fb56",
+		"commands.spec.ts": "e3d9e81c2302eadb20a9e6dca497574946f00000",
+		"common-mocks.ts": "7fe4a38dc82a350b96e057788f7dc8ae563971f6",
+		"delegation-events.spec.ts": "15ea5b7c466cf04371454048b026c35e918dfd4a",
+		"extension.spec.ts": "ed253b45aeaa36a1d2cb437d58d9250ceb16f351",
+		"history-resume-delegation.spec.ts": "1f95d0f6dde527d55029ca4596401e7f431e6721",
+		"migrateSettings.spec.ts": "574b6032a6ac75f6cd22538c2fc7f74e8c3ff34a",
+		"nested-delegation-resume.spec.ts": "0c97ab5e2bfd5b235854a7966a3eb5d354c730e5",
+		"new-task-delegation.spec.ts": "b6f6d4d36cd1ebb76bbdd043d6c387affddd637e",
+		"provider-delegation.spec.ts": "76cde6d386ec1f50833327983b55fe6e77437f7d",
+		"single-open-invariant.spec.ts": "3284ae7629b905804e15d720b4002b8fedd72e56"
+	},
+	"findings": {},
+	"productProfile": {
+		"language": "javascript",
+		"features": []
+	}
+}
