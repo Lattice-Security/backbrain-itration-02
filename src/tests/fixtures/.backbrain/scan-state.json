@@ -1,0 +1,36 @@
+{
+	"lastScanTimestamp": 1774991114055,
+	"fileHashes": {
+		"vulnerable-sample.js": "272a3d6c2c6cf6aa1c2c670ed1f433f8889702b9"
+	},
+	"findings": {
+		"vulnerable-sample.js": [
+			{
+				"id": "semgrep-javascript.lang.security.detect-child-process.detect-child-process-vulnerable-sample.js-19-0",
+				"severity": "high",
+				"type": "javascript.lang.security.detect-child-process.detect-child-process",
+				"title": "Detected calls to child_process from a function argument `userInput`. This could lead to a command injection if the input is user controllable. Try to avoid calls to child_process, and if it is needed ensure user input is correctly sanitized or sandboxed. ",
+				"description": "Detected calls to child_process from a function argument `userInput`. This could lead to a command injection if the input is user controllable. Try to avoid calls to child_process, and if it is needed ensure user input is correctly sanitized or sandboxed. ",
+				"file": "vulnerable-sample.js",
+				"line": 19,
+				"column": 7,
+				"cwe": "CWE-78: Improper Neutralization of Special Elements used in an OS Command ('OS Command Injection')"
+			},
+			{
+				"id": "semgrep-javascript.browser.security.eval-detected.eval-detected-vulnerable-sample.js-29-1",
+				"severity": "medium",
+				"type": "javascript.browser.security.eval-detected.eval-detected",
+				"title": "Detected the use of eval(). eval() can be dangerous if used to evaluate dynamic content. If this content can be input from outside the program, this may be a code injection vulnerability. Ensure evaluated content is not definable by external sources.",
+				"description": "Detected the use of eval(). eval() can be dangerous if used to evaluate dynamic content. If this content can be input from outside the program, this may be a code injection vulnerability. Ensure evaluated content is not definable by external sources.",
+				"file": "vulnerable-sample.js",
+				"line": 29,
+				"column": 9,
+				"cwe": "CWE-95: Improper Neutralization of Directives in Dynamically Evaluated Code ('Eval Injection')"
+			}
+		]
+	},
+	"productProfile": {
+		"language": "javascript",
+		"features": []
+	}
+}

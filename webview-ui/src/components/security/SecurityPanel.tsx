@@ -21,7 +21,7 @@ interface SecurityPanelProps {
  * - Issue selection management
  * - VSCode theming
  */
-const SecurityPanel: React.FC<SecurityPanelProps> = () => {
+const SecurityPanel: React.FC<SecurityPanelProps> = ({ onDone }) => {
 	// State
 	const [issues, setIssues] = useState<SecurityIssue[]>([])
 	const [selectedIssueIds, setSelectedIssueIds] = useState<Set<string>>(new Set())
@@ -318,7 +318,12 @@ const SecurityPanel: React.FC<SecurityPanelProps> = () => {
 
 				{/* Right column: Security Chat */}
 				<div className="w-1/2 overflow-hidden">
-					<SecurityChat selectedIssues={selectedIssues} onClearSelection={handleClearSelection} />
+					<SecurityChat
+						selectedIssues={selectedIssues}
+						onClearSelection={handleClearSelection}
+						onFixSelected={onDone}
+						onExplain={onDone}
+					/>
 				</div>
 			</div>
 		</div>
