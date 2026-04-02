@@ -40,6 +40,7 @@ describe("SecurityPanel", () => {
 
 		expect(screen.getByText("Start Scan")).toBeInTheDocument()
 		expect(screen.getByText("Full Scan")).toBeInTheDocument()
+		expect(screen.getByLabelText("AI scan mode")).toBeInTheDocument()
 		// Export button should not be visible when there are no issues
 		expect(screen.queryByText(/Copy/)).not.toBeInTheDocument()
 	})
@@ -63,6 +64,7 @@ describe("SecurityPanel", () => {
 		expect(vscode.postMessage).toHaveBeenCalledWith({
 			type: "startSecurityScan",
 			fullScan: false,
+			aiMode: "agentic",
 		})
 		expect(screen.getByText("Scanning...")).toBeInTheDocument()
 	})
@@ -77,8 +79,23 @@ describe("SecurityPanel", () => {
 		expect(vscode.postMessage).toHaveBeenCalledWith({
 			type: "startSecurityScan",
 			fullScan: true,
+			aiMode: "agentic",
 		})
 		expect(screen.getByText("Scanning...")).toBeInTheDocument()
+	})
+
+	it("sends selected AI mode when scan starts", () => {
+		const onDone = vi.fn()
+		render(<SecurityPanel onDone={onDone} />)
+
+		fireEvent.change(screen.getByLabelText("AI scan mode"), { target: { value: "legacy" } })
+		fireEvent.click(screen.getByText("Start Scan"))
+
+		expect(vscode.postMessage).toHaveBeenCalledWith({
+			type: "startSecurityScan",
+			fullScan: false,
+			aiMode: "legacy",
+		})
 	})
 
 	it("displays issues when securityScanComplete message is received", async () => {

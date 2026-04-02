@@ -1136,6 +1136,7 @@ export interface WebviewMessage {
 	// kilocode_change end: Review mode
 	// kilocode_change start: Security scanning
 	fullScan?: boolean // For startSecurityScan
+	aiMode?: "legacy" | "agentic" // For startSecurityScan
 	scanProgress?: {
 		phase: string
 		progress: number

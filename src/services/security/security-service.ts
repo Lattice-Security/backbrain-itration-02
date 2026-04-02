@@ -2,7 +2,7 @@
 import * as vscode from "vscode"
 import * as path from "path"
 import { WebviewMessage, ExtensionMessage } from "@roo-code/types"
-import { SecurityIssue, ScanOptions, ScanProgress, ScanResult, ExportFormat } from "./types"
+import { SecurityAiMode, SecurityIssue, ScanOptions, ScanProgress, ScanResult, ExportFormat } from "./types"
 import { ScanOrchestrator, ExtendedScanResult, SecurityLogLevel } from "./scan-orchestrator"
 import { ProviderSettings } from "./ralph-loop"
 import { IdeExportService } from "./ide-export"
@@ -42,7 +42,10 @@ export class SecurityService {
 	async handleMessage(message: WebviewMessage): Promise<ExtensionMessage | undefined> {
 		switch (message.type) {
 			case "startSecurityScan":
-				return await this.handleStartScan(message.fullScan ?? false)
+				return await this.handleStartScan(
+					message.fullScan ?? false,
+					(message.aiMode as SecurityAiMode | undefined) ?? "agentic",
+				)
 
 			case "getSecurityIssues":
 				return this.handleGetIssues()
@@ -71,7 +74,7 @@ export class SecurityService {
 	/**
 	 * Start a security scan
 	 */
-	private async handleStartScan(fullScan: boolean): Promise<ExtensionMessage> {
+	private async handleStartScan(fullScan: boolean, aiMode: SecurityAiMode): Promise<ExtensionMessage> {
 		if (this.isScanning) {
 			return {
 				type: "securityScanError",
@@ -98,6 +101,7 @@ export class SecurityService {
 				skipAI: false,
 				autoInstallTools: true,
 				installJoern: this.isJoernInstallEnabled(),
+				aiMode,
 			}
 
 			const promptDecision = await this.handleMissingApiKey(providerSettings)
@@ -116,7 +120,7 @@ export class SecurityService {
 
 			this.debugLog(
 				"info",
-				`Starting scan (fullScan=${scanOptions.fullScan}, skipStatic=${scanOptions.skipStatic}, skipAI=${scanOptions.skipAI})`,
+				`Starting scan (fullScan=${scanOptions.fullScan}, skipStatic=${scanOptions.skipStatic}, skipAI=${scanOptions.skipAI}, aiMode=${scanOptions.aiMode})`,
 			)
 
 			// Initialize scan orchestrator
@@ -150,6 +154,7 @@ export class SecurityService {
 				duration: result.duration,
 				filesScanned: result.filesScanned,
 				timestamp: result.timestamp,
+				metadata: result.metadata,
 			}
 
 			return {
@@ -266,10 +271,7 @@ export class SecurityService {
 			if (this.provider) {
 				const state = await this.provider.getState()
 				if (state.apiConfiguration?.apiProvider) {
-					return {
-						apiProvider: state.apiConfiguration.apiProvider,
-						apiKey: state.apiConfiguration.apiKey,
-					}
+					return state.apiConfiguration as ProviderSettings
 				}
 			}
 

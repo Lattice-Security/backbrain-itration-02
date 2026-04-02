@@ -5,6 +5,7 @@ import { ScanStateManager } from "../scan-state-manager"
 import { ProductProfiler } from "../product-profiler"
 import { ThreatModeler } from "../threat-modeler"
 import { ConfigRulesScanner } from "../config-rules-scanner"
+import { AgenticSecurityScanner } from "../agentic-scanner"
 import { SemgrepScanner } from "../scanners/semgrep-scanner"
 import { GitleaksScanner } from "../scanners/gitleaks-scanner"
 import { TrivyScanner } from "../scanners/trivy-scanner"
@@ -16,6 +17,7 @@ vi.mock("../scan-state-manager")
 vi.mock("../product-profiler")
 vi.mock("../threat-modeler")
 vi.mock("../config-rules-scanner")
+vi.mock("../agentic-scanner")
 vi.mock("../scanners/semgrep-scanner")
 vi.mock("../scanners/gitleaks-scanner")
 vi.mock("../scanners/trivy-scanner")
@@ -30,6 +32,7 @@ describe("ScanOrchestrator", () => {
 	let mockProfiler: any
 	let mockThreatModeler: any
 	let mockConfigScanner: any
+	let mockAgenticScanner: any
 	let mockSemgrepScanner: any
 	let mockGitleaksScanner: any
 	let mockTrivyScanner: any
@@ -62,6 +65,10 @@ describe("ScanOrchestrator", () => {
 			scan: vi.fn().mockResolvedValue([]),
 		}
 
+		mockAgenticScanner = {
+			scan: vi.fn(),
+		}
+
 		mockSemgrepScanner = {
 			isAvailable: vi.fn().mockResolvedValue(false),
 			scan: vi.fn().mockResolvedValue([]),
@@ -87,6 +94,7 @@ describe("ScanOrchestrator", () => {
 		vi.mocked(ProductProfiler).mockImplementation(() => mockProfiler)
 		vi.mocked(ThreatModeler).mockImplementation(() => mockThreatModeler)
 		vi.mocked(ConfigRulesScanner).mockImplementation(() => mockConfigScanner)
+		vi.mocked(AgenticSecurityScanner).mockImplementation(() => mockAgenticScanner)
 		vi.mocked(SemgrepScanner).mockImplementation(() => mockSemgrepScanner)
 		vi.mocked(GitleaksScanner).mockImplementation(() => mockGitleaksScanner)
 		vi.mocked(TrivyScanner).mockImplementation(() => mockTrivyScanner)
@@ -294,6 +302,170 @@ describe("ScanOrchestrator", () => {
 			expect(progressEvents.some((e) => e.phase === "static-analysis")).toBe(true)
 			expect(progressEvents.some((e) => e.phase === "product-profiling")).toBe(true)
 			expect(progressEvents.some((e) => e.phase === "threat-modeling")).toBe(true)
+		})
+
+		it("should use agentic mode to aggregate static and ai findings", async () => {
+			mockStateManager.computeScanScope.mockResolvedValue({
+				changedFiles: ["file1.ts"],
+				newFiles: [],
+				deletedFiles: [],
+				impactedFiles: [],
+			})
+			mockStateManager.getFileHash.mockResolvedValue("abc123")
+			mockProfiler.analyze.mockResolvedValue({
+				language: "typescript",
+				features: ["api"],
+			})
+			mockThreatModeler.generateChecklist.mockResolvedValue({
+				categories: [],
+				totalChecks: 0,
+				estimatedTime: "0 minutes",
+			})
+			mockThreatModeler.proposeFlowGroups.mockResolvedValue([])
+			mockConfigScanner.scan.mockResolvedValue([
+				{
+					id: "static-1",
+					severity: "high",
+					type: "config-rules",
+					title: "Static issue",
+					description: "static",
+					file: "file1.ts",
+					line: 5,
+				},
+			])
+			mockAgenticScanner.scan.mockResolvedValue({
+				issues: [
+					{
+						id: "merged-1",
+						severity: "critical",
+						type: "sql-injection",
+						title: "Merged issue",
+						description: "merged output",
+						file: "file1.ts",
+						line: 9,
+					},
+				],
+				metadata: {
+					aiMode: "agentic",
+					repoContextSummary: "repo",
+					derivedAreas: ["API"],
+					staticFindingsCount: 1,
+					aiFindingsCount: 2,
+					aggregatedFindingsCount: 1,
+				},
+			})
+
+			const result = await orchestrator.scan({ fullScan: false, aiMode: "agentic" })
+
+			expect(mockAgenticScanner.scan).toHaveBeenCalledWith({
+				filesToScan: ["file1.ts"],
+				changedFiles: ["file1.ts"],
+				staticIssues: [
+					expect.objectContaining({
+						id: "static-1",
+					}),
+				],
+				productProfile: expect.objectContaining({ language: "typescript" }),
+			})
+			expect(result.issues).toEqual([
+				expect.objectContaining({
+					id: "merged-1",
+				}),
+			])
+			expect(result.metadata).toEqual(
+				expect.objectContaining({
+					aiMode: "agentic",
+					staticFindingsCount: 1,
+					aggregatedFindingsCount: 1,
+				}),
+			)
+		})
+
+		it("should fall back to static findings when agentic analysis fails", async () => {
+			mockStateManager.computeScanScope.mockResolvedValue({
+				changedFiles: ["file1.ts"],
+				newFiles: [],
+				deletedFiles: [],
+				impactedFiles: [],
+			})
+			mockStateManager.getFileHash.mockResolvedValue("abc123")
+			mockProfiler.analyze.mockResolvedValue({
+				language: "typescript",
+				features: [],
+			})
+			mockThreatModeler.generateChecklist.mockResolvedValue({
+				categories: [],
+				totalChecks: 0,
+				estimatedTime: "0 minutes",
+			})
+			mockThreatModeler.proposeFlowGroups.mockResolvedValue([])
+			mockConfigScanner.scan.mockResolvedValue([
+				{
+					id: "static-1",
+					severity: "high",
+					type: "config-rules",
+					title: "Static issue",
+					description: "static",
+					file: "file1.ts",
+					line: 5,
+				},
+			])
+			mockAgenticScanner.scan.mockRejectedValue(new Error("AI failure"))
+
+			const result = await orchestrator.scan({ fullScan: false, aiMode: "agentic" })
+
+			expect(result.issues).toEqual([
+				expect.objectContaining({
+					id: "static-1",
+				}),
+			])
+			expect(result.metadata).toEqual(
+				expect.objectContaining({
+					aiMode: "agentic",
+					staticFindingsCount: 1,
+					aiFindingsCount: 0,
+					aggregatedFindingsCount: 1,
+				}),
+			)
+		})
+
+		it("should default to agentic ai mode when no mode is selected", async () => {
+			mockStateManager.computeScanScope.mockResolvedValue({
+				changedFiles: ["file1.ts"],
+				newFiles: [],
+				deletedFiles: [],
+				impactedFiles: [],
+			})
+			mockStateManager.getFileHash.mockResolvedValue("abc123")
+			mockProfiler.analyze.mockResolvedValue({
+				language: "typescript",
+				features: [],
+			})
+			mockThreatModeler.generateChecklist.mockResolvedValue({
+				categories: [],
+				totalChecks: 0,
+				estimatedTime: "0 minutes",
+			})
+			mockThreatModeler.proposeFlowGroups.mockResolvedValue([])
+			mockConfigScanner.scan.mockResolvedValue([])
+			mockAgenticScanner.scan.mockResolvedValue({
+				issues: [],
+				metadata: {
+					aiMode: "agentic",
+					staticFindingsCount: 0,
+					aiFindingsCount: 0,
+					aggregatedFindingsCount: 0,
+				},
+			})
+
+			const result = await orchestrator.scan({ fullScan: false })
+
+			expect(mockAgenticScanner.scan).toHaveBeenCalled()
+			expect(result.metadata).toEqual(
+				expect.objectContaining({
+					aiMode: "agentic",
+				}),
+			)
 		})
 
 		it("should skip static analysis when skipStatic is true", async () => {

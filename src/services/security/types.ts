@@ -1,5 +1,6 @@
 // kilocode_change - new file
 export type SecuritySeverity = "critical" | "high" | "medium" | "low"
+export type SecurityAiMode = "legacy" | "agentic"
 
 export interface SecurityIssue {
 	id: string
@@ -57,6 +58,14 @@ export interface ScanResult {
 	duration: number
 	filesScanned: number
 	timestamp: number
+	metadata?: {
+		aiMode?: SecurityAiMode
+		repoContextSummary?: string
+		derivedAreas?: string[]
+		staticFindingsCount?: number
+		aiFindingsCount?: number
+		aggregatedFindingsCount?: number
+	}
 }
 
 export interface ScanOptions {
@@ -65,6 +74,7 @@ export interface ScanOptions {
 	skipAI?: boolean
 	autoInstallTools?: boolean
 	installJoern?: boolean
+	aiMode?: SecurityAiMode
 }
 
 export type ExportFormat = "cursor" | "antigravity" | "windsurf" | "cline" | "roo-code" | "kilocode-cli" | "plain"

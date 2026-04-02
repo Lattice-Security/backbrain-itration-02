@@ -22,6 +22,7 @@ import { ThreatModeler, SecurityChecklist } from "./threat-modeler"
 import { ConfigRulesScanner } from "./config-rules-scanner"
 import { ContextCurator } from "./context-curator"
 import { RalphLoop, RalphLoopOptions, ProviderSettings } from "./ralph-loop"
+import { AgenticSecurityScanner } from "./agentic-scanner"
 import { SemgrepScanner } from "./scanners/semgrep-scanner"
 import { GitleaksScanner } from "./scanners/gitleaks-scanner"
 import { TrivyScanner } from "./scanners/trivy-scanner"
@@ -108,7 +109,10 @@ export class ScanOrchestrator extends EventEmitter {
 	 */
 	async scan(options: ScanOptions): Promise<ExtendedScanResult> {
 		const startTime = Date.now()
+		const aiMode = options.aiMode ?? "agentic"
 		let allIssues: SecurityIssue[] = []
+		let staticIssues: SecurityIssue[] = []
+		let resultMetadata: ScanResult["metadata"] | undefined
 		let productProfile: ProductProfile | undefined
 		let checklist: SecurityChecklist | undefined
 
@@ -170,10 +174,8 @@ export class ScanOrchestrator extends EventEmitter {
 				this.emitProgress("static-analysis", this.staticSetupProgress, "Running static analysis tools...")
 				this.log("info", `[SecurityScan] Running static analysis on ${filesToScan.length} files...`)
 
-				const staticIssues = await this.runStaticAnalysis(filesToScan, options)
+				staticIssues = await this.runStaticAnalysis(filesToScan, options)
 				this.log("info", `[SecurityScan] Static analysis found ${staticIssues.length} issues`)
-
-				allIssues.push(...staticIssues)
 				this.emitProgress("static-analysis", 100, `Found ${staticIssues.length} static issues`)
 			} else if (filesToScan.length === 0) {
 				this.log("info", "[SecurityScan] Skipping static analysis - no files to scan")
@@ -197,9 +199,50 @@ export class ScanOrchestrator extends EventEmitter {
 			// Phase 4: Ralph Loop Analysis (if AI not skipped)
 			if (!options.skipAI) {
 				this.emitProgress("ralph-loop", 0, "Starting AI-powered analysis...")
-				const ralphIssues = await this.runRalphLoop(filesToScan, flowGroups, checklist)
-				allIssues.push(...ralphIssues)
-				this.emitProgress("ralph-loop", 100, `Found ${ralphIssues.length} AI-detected issues`)
+				if (aiMode === "agentic") {
+					try {
+						const agenticResult = await this.runAgenticAnalysis(
+							filesToScan,
+							[...scanScope.changedFiles, ...scanScope.newFiles],
+							staticIssues,
+							productProfile,
+						)
+						allIssues = agenticResult.issues
+						resultMetadata = agenticResult.metadata
+						this.emitProgress("ralph-loop", 100, `Aggregated ${agenticResult.issues.length} findings`)
+					} catch (error) {
+						this.log(
+							"error",
+							`[SecurityScan] Agentic scan failed, using static findings only: ${error instanceof Error ? error.message : String(error)}`,
+						)
+						allIssues = [...staticIssues]
+						resultMetadata = {
+							aiMode: "agentic",
+							staticFindingsCount: staticIssues.length,
+							aiFindingsCount: 0,
+							aggregatedFindingsCount: staticIssues.length,
+						}
+						this.emitProgress("ralph-loop", 100, "Agentic analysis failed, using static findings")
+					}
+				} else {
+					const ralphIssues = await this.runRalphLoop(filesToScan, flowGroups, checklist)
+					allIssues = [...staticIssues, ...ralphIssues]
+					resultMetadata = {
+						aiMode: "legacy",
+						staticFindingsCount: staticIssues.length,
+						aiFindingsCount: ralphIssues.length,
+						aggregatedFindingsCount: staticIssues.length + ralphIssues.length,
+					}
+					this.emitProgress("ralph-loop", 100, `Found ${ralphIssues.length} AI-detected issues`)
+				}
+			} else {
+				allIssues = [...staticIssues]
+				resultMetadata = {
+					aiMode,
+					staticFindingsCount: staticIssues.length,
+					aiFindingsCount: 0,
+					aggregatedFindingsCount: staticIssues.length,
+				}
 			}
 
 			// Phase 5: Verification
@@ -217,7 +260,14 @@ export class ScanOrchestrator extends EventEmitter {
 				"info",
 				`[SecurityScan] Scan completed: ${deduplicatedIssues.length} issues found in ${duration}ms`,
 			)
-			return this.buildResult(deduplicatedIssues, productProfile, checklist, startTime, filesToScan.length)
+			return this.buildResult(
+				deduplicatedIssues,
+				productProfile,
+				checklist,
+				startTime,
+				filesToScan.length,
+				resultMetadata,
+			)
 		} catch (error) {
 			const errorMessage = error instanceof Error ? error.message : String(error)
 			this.log("error", `[SecurityScan] Scan failed with error: ${errorMessage}`)
@@ -429,6 +479,26 @@ export class ScanOrchestrator extends EventEmitter {
 		}
 	}
 
+	private async runAgenticAnalysis(
+		filesToScan: string[],
+		changedFiles: string[],
+		staticIssues: SecurityIssue[],
+		productProfile?: ProductProfile,
+	) {
+		const scanner = new AgenticSecurityScanner({
+			workspacePath: this.workspacePath,
+			providerSettings: this.providerSettings,
+			logger: this.logger,
+		})
+
+		return scanner.scan({
+			filesToScan,
+			changedFiles,
+			staticIssues,
+			productProfile,
+		})
+	}
+
 	private async resolveAnalysisTasks(files: string[], flowGroups: any[]): Promise<AnalysisTask[]> {
 		return this.buildFallbackTasks(files, flowGroups)
 	}
@@ -530,6 +600,7 @@ export class ScanOrchestrator extends EventEmitter {
 		checklist: SecurityChecklist,
 		startTime: number,
 		filesScanned: number,
+		metadata?: ScanResult["metadata"],
 	): ExtendedScanResult {
 		const duration = Date.now() - startTime
 
@@ -599,6 +670,7 @@ export class ScanOrchestrator extends EventEmitter {
 			duration,
 			filesScanned,
 			timestamp: Date.now(),
+			metadata,
 		}
 	}
 

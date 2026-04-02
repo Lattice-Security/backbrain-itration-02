@@ -6,6 +6,7 @@ import { Play, Copy, ChevronDown } from "lucide-react"
 import { vscode } from "@/utils/vscode"
 
 type ExportFormat = "cursor" | "antigravity" | "windsurf" | "cline" | "roo-code" | "kilocode-cli" | "plain"
+type SecurityAiMode = "legacy" | "agentic"
 
 interface SecurityPanelProps {
 	onDone: () => void
@@ -37,6 +38,7 @@ const SecurityPanel: React.FC<SecurityPanelProps> = ({ onDone }) => {
 		type: "success" | "error"
 		message: string
 	} | null>(null)
+	const [aiMode, setAiMode] = useState<SecurityAiMode>("agentic")
 
 	// Ref for dropdown menu
 	const formatMenuRef = useRef<HTMLDivElement>(null)
@@ -128,16 +130,20 @@ const SecurityPanel: React.FC<SecurityPanelProps> = ({ onDone }) => {
 	const selectedIssues = issues.filter((issue) => selectedIssueIds.has(issue.id))
 
 	// Handle scan start
-	const handleStartScan = useCallback((fullScan: boolean = false) => {
-		setIsScanning(true)
-		setScanProgress(null)
-		setError(null)
+	const handleStartScan = useCallback(
+		(fullScan: boolean = false) => {
+			setIsScanning(true)
+			setScanProgress(null)
+			setError(null)
 
-		vscode.postMessage({
-			type: "startSecurityScan",
-			fullScan,
-		})
-	}, [])
+			vscode.postMessage({
+				type: "startSecurityScan",
+				fullScan,
+				aiMode,
+			})
+		},
+		[aiMode],
+	)
 
 	// Handle copy to clipboard with format
 	const handleCopyToClipboard = useCallback(
@@ -240,6 +246,15 @@ const SecurityPanel: React.FC<SecurityPanelProps> = ({ onDone }) => {
 					</span>
 				</div>
 				<div className="flex items-center gap-2">
+					<select
+						className="px-3 py-1.5 text-sm rounded bg-vscode-dropdown-background text-vscode-dropdown-foreground border border-vscode-dropdown-border disabled:opacity-50"
+						value={aiMode}
+						onChange={(event) => setAiMode(event.target.value as SecurityAiMode)}
+						disabled={isScanning}
+						aria-label="AI scan mode">
+						<option value="agentic">Agentic AI</option>
+						<option value="legacy">Legacy AI</option>
+					</select>
 					<button
 						className="flex items-center gap-2 px-3 py-1.5 text-sm font-medium text-vscode-button-foreground bg-vscode-button-background hover:bg-vscode-button-hoverBackground rounded disabled:opacity-50 disabled:cursor-not-allowed"
 						onClick={() => handleStartScan(false)}

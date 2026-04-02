@@ -4,6 +4,30 @@ import * as vscode from "vscode"
 import { SecurityService } from "../security-service"
 import { WebviewMessage } from "@roo-code/types"
 
+const mockScan = vi.fn().mockResolvedValue({
+	issues: [
+		{
+			id: "test-issue-1",
+			severity: "high",
+			type: "sql-injection",
+			title: "SQL Injection vulnerability",
+			description: "User input not sanitized",
+			file: "/test/workspace/src/db.ts",
+			line: 42,
+			column: 10,
+		},
+	],
+	duration: 1500,
+	filesScanned: 10,
+	timestamp: Date.now(),
+	metadata: {
+		aiMode: "agentic",
+		staticFindingsCount: 1,
+		aiFindingsCount: 1,
+		aggregatedFindingsCount: 1,
+	},
+})
+
 // Mock vscode
 vi.mock("vscode", () => ({
 	window: {
@@ -43,23 +67,7 @@ vi.mock("vscode", () => ({
 // Mock ScanOrchestrator
 vi.mock("../scan-orchestrator", () => ({
 	ScanOrchestrator: vi.fn().mockImplementation(() => ({
-		scan: vi.fn().mockResolvedValue({
-			issues: [
-				{
-					id: "test-issue-1",
-					severity: "high",
-					type: "sql-injection",
-					title: "SQL Injection vulnerability",
-					description: "User input not sanitized",
-					file: "/test/workspace/src/db.ts",
-					line: 42,
-					column: 10,
-				},
-			],
-			duration: 1500,
-			filesScanned: 10,
-			timestamp: Date.now(),
-		}),
+		scan: mockScan,
 		on: vi.fn(),
 	})),
 }))
@@ -98,6 +106,29 @@ describe("SecurityService Extension Integration", () => {
 
 	afterEach(() => {
 		vi.clearAllMocks()
+		mockScan.mockResolvedValue({
+			issues: [
+				{
+					id: "test-issue-1",
+					severity: "high",
+					type: "sql-injection",
+					title: "SQL Injection vulnerability",
+					description: "User input not sanitized",
+					file: "/test/workspace/src/db.ts",
+					line: 42,
+					column: 10,
+				},
+			],
+			duration: 1500,
+			filesScanned: 10,
+			timestamp: Date.now(),
+			metadata: {
+				aiMode: "agentic",
+				staticFindingsCount: 1,
+				aiFindingsCount: 1,
+				aggregatedFindingsCount: 1,
+			},
+		})
 	})
 
 	describe("Message Handling", () => {
@@ -113,6 +144,18 @@ describe("SecurityService Extension Integration", () => {
 			expect(response?.type).toBe("securityScanComplete")
 			expect((response as any).scanResult).toBeDefined()
 			expect((response as any).scanResult.issues).toHaveLength(1)
+			expect(mockScan).toHaveBeenCalledWith(expect.objectContaining({ aiMode: "agentic" }))
+		})
+
+		it("should pass through an explicitly selected legacy mode", async () => {
+			const response = await securityService.handleMessage({
+				type: "startSecurityScan",
+				fullScan: false,
+				aiMode: "legacy",
+			})
+
+			expect(response?.type).toBe("securityScanComplete")
+			expect(mockScan).toHaveBeenCalledWith(expect.objectContaining({ aiMode: "legacy" }))
 		})
 
 		it("should handle getSecurityIssues message", async () => {
